@@ -365,11 +365,11 @@ def chains_of(env, monkeypatch, owned=None):
 
 
 @pytest.mark.firmware
-def test_a_build_with_every_m4_feature_shares_the_hooks(monkeypatch):
+def test_a_build_with_every_m4_feature_shares_the_hooks(monkeypatch, every_feature):
     """Every feature with a switch at once: no two take one site in different ways, and the display draws after the GR meter. The
     listener's handler runs before it: its learn (0x28ddf6dc) clears the Learn byte for controllers 1 and 2 (0x28ddf6fc), so after
     the listener the byte always reads 0."""
-    env = {f: '1' for m in features.load() for f in features.flags(m)}
+    env = every_feature
     chains, modules = chains_of(env, monkeypatch)
     m = modules[ed.MODULE][0]
     _, _, before, after, owners = chains[ed.HOME_PAINT_LIT]

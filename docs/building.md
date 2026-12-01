@@ -37,6 +37,7 @@ To add features, set their switches (the [features page](https://wisemandenny.gi
 |---|---|
 | [Extra tuner settings](https://wisemandenny.github.io/hxtra/web/features.html#tuner-settings) | `HX_TUNER=1` |
 | [BPM Display](https://wisemandenny.github.io/hxtra/web/features.html#bpm) | `HX_BPM=1` |
+| [Model Pictures](#model-pictures) | `HX_MODEL_PICTURES=1` and `HX_MODEL_PICTURES_ART` |
 | [DSP Usage Display](https://wisemandenny.github.io/hxtra/web/features.html#dsp-usage-display) | `HX_DSP_METER=1` |
 | [Breathing Line](https://wisemandenny.github.io/hxtra/web/features.html#breathing-line) | `HX_BREATHING_LINE=1` |
 | [More Snapshots (4-6)](https://wisemandenny.github.io/hxtra/web/features.html#more-snapshots) | `HX_MORE_SNAPSHOTS=1` |
@@ -84,6 +85,29 @@ python3 build.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf --splash my_picture.jp
 - The bootloader shows its own copy of the stock picture for a moment at power-on, before the firmware starts; that copy is not changed.
 
 This also changes the image store (part 8 of the 15), and with emoji, the font table (part 7).
+
+## Model Pictures
+
+Supply a prepared bundle as `HX_MODEL_PICTURES_ART` and enable `HX_MODEL_PICTURES`.
+For a local build, install Pillow and prepare the bundle with the optional downloader.
+It checks every cached or downloaded photo against its pinned SHA-256.
+
+```sh
+stock=path/to/HX_Stomp_v3.80.0_0x103966115.hxf
+python3 tools/prepare_model_pictures.py "$stock"
+HX_MODEL_PICTURES=1 HX_MODEL_PICTURES_ART=build/model-pictures.json python3 build.py "$stock"
+```
+
+A prepared bundle is JSON with `version: 1` and a `pictures` array. Each record
+has a `models` list of internal model names, an `edit` hex string for a 74 × 23
+tile, and a `browser` hex string for a 74 × 32 tile. Pixels are little-endian
+RGB565 with red in the low bits and zero for transparency, in columns from bottom to top.
+
+For a release, `tools/release.py` downloads `model-pictures.json` from the
+`model-pictures` release of the private `hxtra-ci-assets` repository, unless
+`HX_MODEL_PICTURES_ART` names a bundle. The build cache pins its SHA-256. Pages
+downloads the same bundle, checks it against that pin and publishes it with the
+setup page, which builds it in.
 
 ## Build in the browser
 

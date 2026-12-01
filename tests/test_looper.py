@@ -852,8 +852,8 @@ def test_without_the_flag_the_state_machine_stays_stock():
 
 
 @pytest.mark.firmware
-def test_builds_alongside_every_other_feature():
-    env = {f: '1' for m in MODS for f in features.flags(m)}
+def test_builds_alongside_every_other_feature(every_feature):
+    env = every_feature
     read, on = built(env)
     assert {'looper', 'long_press', 'tap_command', 'metronome'} <= set(on)
     assert read(looper.STATE_MACHINE, 4) != looper.STATE_MACHINE_STOCK

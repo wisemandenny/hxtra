@@ -15,7 +15,7 @@ import re
 import subprocess
 
 import m4cache
-from features import splash
+from features import model_pictures, splash
 
 ROOT = m4cache.ROOT
 
@@ -39,6 +39,15 @@ def check_version(tag, text):
         raise SystemExit(f'release: the boot text says {text} (tools/features/splash.py TEXT), not {tag}')
 
 
+def fetch_model_pictures(out_dir):
+    """The page's Model Pictures bundle, from the private assets repository unless HX_MODEL_PICTURES_ART names one."""
+    if model_pictures.FLAG not in m4cache.web_flags() or os.environ.get(model_pictures.ARTWORK):
+        return
+    subprocess.run(['gh', 'release', 'download', model_pictures.ASSETS_TAG, '-R', model_pictures.ASSETS_REPO,
+                    '-p', model_pictures.ARTWORK_FILE, '-D', out_dir, '--clobber'], check=True)
+    os.environ[model_pictures.ARTWORK] = os.path.join(out_dir, model_pictures.ARTWORK_FILE)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('stock', help='the stock HX Stomp 3.80.0 .hxf')
@@ -55,8 +64,9 @@ def main():
     if git('rev-parse', '-q', '--verify', f'refs/tags/{a.tag}'):
         raise SystemExit(f'release: {a.tag} exists already')
     out = os.path.join(ROOT, 'build', 'm4cache.json')
-    cache = m4cache.make(a.stock, a.tag)
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    fetch_model_pictures(os.path.dirname(out))
+    cache = m4cache.make(a.stock, a.tag)
     with open(out, 'w') as f:
         json.dump(cache, f, separators=(',', ':'), sort_keys=True)
     print(f'[+] Wrote {out}: {len(cache["modules"])} modules for {", ".join(cache["features"])}')

@@ -45,7 +45,7 @@ def test_cached_module(tmp_path, monkeypatch):
 def test_web_flags_are_every_feature():
     assert set(m4cache.web_flags()) == {"HX_TUNER", "HX_BPM", "HX_DSP_METER", "HX_BREATHING_LINE", "HX_LONG_PRESS",
                                         "HX_MORE_SNAPSHOTS", "HX_TAP_COLOR", "HX_PRESET_COLOR", "HX_CC_TAP", "HX_LABEL_COLOR",
-                                        "HX_LOOPER", "HX_EXP_DISPLAY", "HX_FOOTSWITCH_VIEW"}
+                                        "HX_LOOPER", "HX_EXP_DISPLAY", "HX_FOOTSWITCH_VIEW", "HX_MODEL_PICTURES"}
 
 
 def test_web_options_are_the_opt_in_features():
@@ -181,3 +181,35 @@ def test_release_version(tag, text, ok):
     else:
         with pytest.raises(SystemExit):
             release.check_version(tag, text)
+
+
+def test_release_pins_model_pictures(monkeypatch, model_pictures_art):
+    import hashlib
+    from features import model_pictures
+
+    monkeypatch.delenv(m4asm.CACHE, raising=False)
+    monkeypatch.delenv(model_pictures.ARTWORK, raising=False)
+    monkeypatch.setattr(m4cache, "combos", lambda: [])
+
+    with pytest.raises(SystemExit, match=model_pictures.ARTWORK):
+        m4cache.make("stock.hxf")
+    monkeypatch.setenv(model_pictures.ARTWORK, str(model_pictures_art))
+    assert m4cache.build_inputs([model_pictures.FLAG])[model_pictures.ARTWORK] == str(model_pictures_art)
+    cache = m4cache.make("stock.hxf", "v1")
+    assert cache["assets"] == {model_pictures.ARTWORK_FILE: hashlib.sha256(model_pictures_art.read_bytes()).hexdigest()}
+
+
+def test_release_fetches_model_pictures_unless_given(monkeypatch, tmp_path):
+    import release
+    from features import model_pictures
+
+    calls = []
+    monkeypatch.setattr(release.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setenv(model_pictures.ARTWORK, "mine.json")
+    release.fetch_model_pictures(str(tmp_path))
+    assert calls == []
+    monkeypatch.delenv(model_pictures.ARTWORK)
+    release.fetch_model_pictures(str(tmp_path))
+    assert calls == [["gh", "release", "download", "model-pictures", "-R", "wisemandenny/hxtra-ci-assets",
+                      "-p", "model-pictures.json", "-D", str(tmp_path), "--clobber"]]
+    assert os.environ[model_pictures.ARTWORK] == str(tmp_path / "model-pictures.json")
