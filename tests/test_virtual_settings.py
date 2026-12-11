@@ -384,6 +384,111 @@ def test_plain_fields_beside_a_from_default_one_are_as_before(biased):
     assert e.container(106) == (2, 8 << 8) and e.get(0xd0)[1] == (2, 8)
 
 
+DOTS = Setting('dots', b'Demo\nDots', (b'Left', b'Right', None, b'Off'))          # as BPM's Dot Position: Both (2) removed
+GAPS = Setting('gaps', b'Demo\nGaps', (b'A', None, b'C', None, b'E'), default=4)
+REMOVING = VIRT + [(0xcf, DOTS), (0xd1, GAPS)]
+REMOVING_PACKING = {**PACKING, 0xcf: (106, 0, 4), 0xd1: (106, 4, 4)}
+
+
+def test_virtual_inc_marks_a_setting_with_a_removed_choice_and_only_then_assembles_its_code():
+    inc = pm.virtual_inc(REMOVING, REMOVING_PACKING, {})
+    assert '.equ VIRT_REMOVED, 1\n' in inc and f'.equ REMOVED, {pm.REMOVED:#x}\n' in inc
+    assert '    .hword 0xcf\n    .byte 106, 0, 68, 3, 0, 3\n' in inc        # 4 bits | REMOVED; max 3, the stored numbers'
+    assert '.macro VIRT_REMOVED_TABLE\n    .hword 0xcf, 0x4\n    .hword 0xd1, 0xa\n.endm\n' in inc
+    assert 'VIRT_REMOVED' not in pm.virtual_inc(VIRT, PACKING, {}) and 'VIRT_REMOVED' not in pm.virtual_inc(BIASED, BIASED_PACKING, {})
+
+
+def test_a_removed_choice_is_refused_where_it_cannot_work():
+    for bad in (replace(DOTS, default=2), replace(DOTS, values=(b'Left', b'Right', b'Off', None)),
+                replace(DOTS, from_default=True), Setting('far', b'Demo\nFar', (b'x',) * 16 + (None, b'y'))):
+        with pytest.raises(SystemExit, match='removed choice|is not a value'):
+            pm.check_setting('demo', bad)
+    pm.check_setting('demo', DOTS)
+    with pytest.raises(SystemExit, match='needs a virtual ID'):
+        pm.set_limits(None, 63, DOTS)
+
+
+@pytest.fixture
+def removing(m4emu):
+    e = Engine(m4emu, virt=REMOVING, packing=REMOVING_PACKING)
+    e.m.write(TABLE + 12, struct.pack('<3H', 0xcf, 0xd1, pm.EMPTY_SLOT))      # page 2
+    return e
+
+
+def test_a_stored_removed_number_reads_the_default_and_the_others_keep_theirs(removing):
+    e = removing
+    for field, want in ((0, 0), (1, 1), (2, 0), (3, 3), (4, 0), (15, 0)):
+        e.set(106, 2, field)
+        assert e.get(0xcf) == (0, (2, want)), f'stored {field}: Off stays 3, Both (2) reads Left'
+    for field, want in ((0, 0), (1, 4), (2, 2), (3, 4), (4, 4)):
+        e.set(106, 2, 0xf | field << 4)
+        assert e.get(0xd1) == (0, (2, want)), field
+
+
+def test_limits_give_stored_numbers_as_the_menu_paints_from_them(removing):
+    e = removing
+    e.set(106, 2, 3)
+    e.m.call(e.va('virt_limits'), 0xcf, LIMITS)
+    assert struct.unpack('<10I', e.m.read(LIMITS, 40))[3::2] == (3, 0, 3, 0)     # value, min, max, default
+
+
+def test_a_turn_steps_over_a_removed_choice(removing):
+    e = removing
+    e.set(106, 2, 4 << 4)
+    for delta, want in ((1, 1), (1, 3), (-1, 1), (-1, 0), (2, 3), (-5, 0)):
+        e.turn(0, delta, page=2)
+        assert e.container(106) == (2, 4 << 4 | want), (delta, want)
+    assert e.windows == [(0, 2)] * 6, 'the step counts three knob positions'
+    e.m.write(DIRTY, b'\0')
+    e.set(106, 2, 4 << 4 | 3)
+    assert e.turn(0, 1, page=2) == [SETTINGS_CTX, STEP_MATH, TURN_EXIT] and e.m.read(DIRTY, 1) == b'\0', 'Off: at its max'
+    e.set(106, 2, 4 << 4 | 2)
+    e.turn(0, 1, page=2)
+    assert e.container(106) == (2, 4 << 4 | 1), 'a stored Both reads Left, so the next is Right'
+
+
+def test_a_turn_steps_over_several_removed_choices(removing):
+    e = removing
+    e.set(106, 2, 0)
+    for delta, want in ((1, 2), (1, 4), (1, 4), (-1, 2), (-2, 0)):
+        e.turn(1, delta, page=2)
+        assert e.container(106) == (2, want << 4), (delta, want)
+
+
+def test_a_click_resets_a_setting_with_a_removed_choice_to_its_default(removing):
+    e = removing
+    e.set(106, 2, 3 | 2 << 4)
+    e.m.call(e.va('virt_click'), VIEW, 0, TABLE, 2)
+    assert e.container(106) == (2, 0 | 2 << 4)
+    e.m.call(e.va('virt_click'), VIEW, 1, TABLE, 2)
+    assert e.container(106) == (2, 0 | 4 << 4)
+    e.m.write(DIRTY, b'\0')
+    e.set(106, 3, FLOAT_ONE)
+    e.m.call(e.va('virt_click'), VIEW, 0, TABLE, 2)
+    assert e.container(106) == (2, 0 | 4 << 4), 'an unset container starts from the stored defaults'
+
+
+def test_set_refuses_a_removed_number_and_stores_the_others(removing):
+    e = removing
+    e.set(106, 2, 1)
+    e.m.write(DIRTY, b'\0')
+    assert e.m.call(e.va('virt_set'), 0xcf, 2) == (1 << 32) - 22
+    assert e.container(106) == (2, 1) and e.m.read(DIRTY, 1) == b'\0' and MUTEX_LOCK not in [at for at, _ in e.m.log]
+    assert e.m.call(e.va('virt_set'), 0xcf, 3) == 0 and e.container(106) == (2, 3)
+    assert e.m.call(e.va('virt_set'), 0xcf, 9) == 0 and e.container(106) == (2, 3), 'above max: max'
+    assert e.m.call(e.va('virt_set'), 0xd1, 3) == (1 << 32) - 22 and e.m.call(e.va('virt_set'), 0xd1, 2) == 0
+
+
+def test_plain_settings_in_a_build_with_a_removed_choice_are_as_before(removing):
+    e = removing
+    e.set(105, 2, 4 | 1 << 3)
+    assert e.get(0xcc)[1] == (2, 4) and e.get(0xcd)[1] == (2, 1)
+    e.turn(0, -1)
+    assert e.container(105) == (2, 3 | 1 << 3) and e.windows == [(0, 4)]
+    e.m.call(e.va('virt_set'), 0xcc, 2)
+    assert e.get(0xcc)[1] == (2, 2)
+
+
 def test_set_stores_a_field_clamps_to_max_and_refuses_other_ids(m4emu):
     e = Engine(m4emu)
     assert e.m.call(e.va('virt_set'), 0xcc, 4) == 0 and e.container(105) == (2, 4), 'from the defaults: Direction stays 0'
