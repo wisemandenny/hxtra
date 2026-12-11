@@ -292,7 +292,7 @@ def test_each_feature_is_a_category_with_its_title_and_icon():
         assert struct.unpack('<3H', read(page_table(read, 7, site), 6)) == tuple(
             ids[f'breathing_line.{k}'] for k in ('color', 'motion', 'speed'))
         assert struct.unpack('<3H', read(page_table(read, 7, site) + 6, 6)) == (
-            ids['breathing_line.thickness'], pm.EMPTY_SLOT, pm.EMPTY_SLOT)
+            ids['breathing_line.thickness'], ids['breathing_line.views'], pm.EMPTY_SLOT)
 
 
 def test_stock_uses_finds_reads_writes_and_loops():
