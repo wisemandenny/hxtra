@@ -14,7 +14,7 @@ SETTINGS = (     # 'Position\nDot' reads Dot over Position: the line after the n
     Setting('font', b'Size\nFont', (b'XL', b'L', b'M', b'S', b'Off'), default=1),
     Setting('color', b'Color', (b'White', b'Gray', b'Red', b'Orange', b'Yellow', b'Green', b'Cyan', b'Blue', b'Purple',
                                 b'Tempo')),
-    Setting('dot', b'Position\nDot', (b'Left', b'Right', b'Both', b'Off')),
+    Setting('dot', b'Position\nDot', (b'Left', b'Right', None, b'Off')),    # 2 was Both: a unit that stored it reads Left
 )
 XL_SETTINGS = SETTINGS
 

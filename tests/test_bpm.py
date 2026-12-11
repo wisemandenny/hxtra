@@ -26,7 +26,8 @@ def test_settings_values_defaults_and_ids():
     assert s['font'].values == (b'XL', b'L', b'M', b'S', b'Off')
     assert s['color'].values == (b'White', b'Gray', b'Red', b'Orange', b'Yellow', b'Green', b'Cyan', b'Blue', b'Purple',
                                  b'Tempo')
-    assert s['dot'].values == (b'Left', b'Right', b'Both', b'Off')
+    assert s['dot'].values == (b'Left', b'Right', None, b'Off'), 'Both removed: Off keeps its stored 3'
+    assert s['dot'].removed == (2,) and s['dot'].choices == (b'Left', b'Right', b'Off')
     assert [x.label for x in bpm.SETTINGS] == [b'Size\nFont', b'Color', b'Position\nDot'], 'Font over Size, Dot over Position'
     assert (s['font'].default, s['color'].default, s['dot'].default) == (1, 0, 0), 'L, White, Left'
     assert len(FONTS) == s['font'].max and len(COLOURS) == len(s['color'].values)
@@ -245,7 +246,7 @@ def test_xl_home_paint_formats_and_draws_the_bpm_text(m4emu):
                                    layout=pm.XL_MENU)
     machine = m4emu.M4(code, MOD)
     ids = setting_ids.by_name()
-    settings = {14: 2, 15: bits(120.0), ids['bpm.font']: 1, ids['bpm.color']: 2, ids['bpm.dot']: 2}
+    settings = {14: 2, 15: bits(120.0), ids['bpm.font']: 1, ids['bpm.color']: 2, ids['bpm.dot']: 1}
     calls, misaligned = [], []
 
     def check_stack(m):
@@ -279,7 +280,7 @@ def test_xl_home_paint_formats_and_draws_the_bpm_text(m4emu):
     assert ('text', b'120') in calls
     assert machine.u32(MOD + symbols['bpm_data'] + 20) == 1, 'widget construction is lazy and happens once'
     visible = [call for call in machine.calls(bpm.XL.dot_visible) if call[1] == 1]
-    assert len(visible) == bpm.XL.dots
+    assert len(visible) == bpm.XL.dots // 2, 'Right: its nine rectangles'
     assert len(machine.calls(bpm.XL.dot_init)) == bpm.XL.dots
     assert {call[1] for call in machine.calls(bpm.XL.dot_color)} == {0xff0000}
     settings[ids['bpm.dot']] = 3
@@ -675,8 +676,8 @@ def test_a_build_with_tap_led_color_hands_bpm_its_shown_colour(monkeypatch):
     assert seen['src/m4/bpm.s'][1]['tap.inc'] == '.equ TAP_NOW, 0x0\n'
 
 
-@pytest.mark.parametrize('value, xs', [(0, range(69, 99)), (1, range(221, 251)), (2, [*range(69, 99), *range(221, 251)]),
-                                       (3, []), (None, range(69, 99)), (4, range(69, 99))])
+@pytest.mark.parametrize('value, xs', [(0, range(69, 99)), (1, range(221, 251)), (3, []), (None, range(69, 99)),
+                                       (4, range(69, 99))])     # the engine never gives 2, Both's number
 def test_before_shows_the_dots_bpm_dot_pos_says(m4, value, xs):
     before(m4, dot=value)
     shown = [r[0] for r in m4.called(SET_RECT_VISIBLE) if r[1] == 1]
