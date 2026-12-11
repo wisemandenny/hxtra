@@ -1,6 +1,8 @@
-"""Long press: in Stomp mode, holding a stomp footswitch 1..5 for 1 s opens the tuner, presses FS4/FS5 or presses a virtual
-footswitch FS6..FS10; a tap still toggles its blocks, on release (src/m4/long_press.s). FS6..FS10 Function give each virtual
-footswitch a stock footswitch function; as Stomp it toggles the blocks assigned to MIDI CC 20..24, and GlobalEQ opens Global EQ."""
+"""Long press: in Stomp mode, holding a stomp footswitch 1..5 for 1 s opens the tuner, presses FS4/FS5, presses a virtual
+footswitch VFS1..VFS5 or moves to the next Stomp bank; a tap still toggles its blocks, on release (src/m4/long_press.s). VFS1..VFS5
+Function give each virtual footswitch a stock footswitch function; as Stomp it toggles the blocks assigned to MIDI CC 20..24, and
+GlobalEQ opens Global EQ. Stomp Banks 2..5 add banks B..E: in bank B a tap of FS1..FS5 toggles FS6..FS10 (MIDI CC 82..86) and a
+hold set to VFS1..VFS5 toggles VFS6..VFS10 (CC 87..91), and so on up to bank E (CC 112..121)."""
 from dataclasses import replace
 
 from features import Setting, more_snapshots
@@ -12,16 +14,19 @@ XL_ORDER = 100                      # after More Snapshots, whose XL module data
 XL_PORTED = True
 MODULE = 'src/m4/long_press.s'
 XL_MODULE = 'src/m4/long_press_xl.s'
-VALUES = (b'Off', b'Tuner', b'FS4', b'FS5', b'FS6', b'FS7', b'FS8', b'FS9', b'FS10')
-VIRTUAL_CC = 20                     # FS6..FS10 are MIDI CC 20..24 (undefined in the MIDI spec), as Bypass Assign > MIDI In sets them
-# FS1..FS5 Hold default to FS6..FS10 (values 4..8): virtual settings read their default until first set.
+VALUES = (b'Off', b'Tuner', b'FS4', b'FS5', b'VFS1', b'VFS2', b'VFS3', b'VFS4', b'VFS5', b'Bank>')
+VIRTUAL_CC = 20                     # VFS1..VFS5 are MIDI CC 20..24 (undefined in the MIDI spec), as Bypass Assign > MIDI In sets them
+BANK_CC = 82                        # banks B..E: ten CCs each from here, FS(5b+1)..FS(5b+5) then VFS(5b+1)..VFS(5b+5) for bank b = 1..4
+# FS1..FS5 Hold default to VFS1..VFS5 (values 4..8): virtual settings read their default until first set. Bank> (9) came later.
 HOLDS = tuple(Setting(f'fs{n}', f'Function\nFS{n} Hold'.encode(), VALUES, default=n + 3) for n in (1, 2, 3, 4, 5))
 # FS3..FS5 Function's values with Tuner for TAP/Tunr, as a hold has no use for a tap; from Stomp on, value v is function v + 1 of the
 # stock dispatch 0x28dd14a0. Stomp, the default, toggles CC 20..24. GlobalEQ comes last, so stored values keep their meaning.
-FUNCTIONS = tuple(Setting(f'fs{n}_function', f'Function\nFS{n}'.encode(),
-                          (b'Tuner', f'Stomp {n}'.encode(), b'Bank Up', b'Bank Dn', b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn',
+FUNCTIONS = tuple(Setting(f'fs{n}_function', f'Function\nVFS{n - 5}'.encode(),
+                          (b'Tuner', f'Stomp V{n - 5}'.encode(), b'Bank Up', b'Bank Dn', b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn',
                            b'FS Mode>', b'<FS Mode', b'AllBypas', b'TogglEXP', b'GlobalEQ'), default=1) for n in (6, 7, 8, 9, 10))
-SETTINGS = HOLDS + FUNCTIONS
+# How many Stomp banks there are; stored 0 is one bank (A alone, as before banks), which a unit that never set it reads too.
+BANKS = Setting('banks', b'Function\nBanks', (b'1', b'2', b'3', b'4', b'5'))
+SETTINGS = HOLDS + FUNCTIONS + (BANKS,)
 XL_HOLD_VALUES = (b'Off', b'Tuner', b'FS9', b'FS10', b'FS11', b'FS12', b'FS13', b'FS4', b'FS5')
 XL_FUNCTION_VALUES = (b'Tuner', b'Stomp', b'SnpshtUp', b'SnpshtDn', b'GlobalEQ', b'PresetUp', b'PresetDn', b'Bank Up',
                       b'Bank Dn', b'AllBypas', b'TogglEXP', b'FS Mode>', b'<FS Mode')
@@ -33,18 +38,42 @@ XL_SETTINGS = XL_HOLDS + XL_FUNCTIONS
 
 # The footswitch event handler (event, object): owned, as a held-back press means not running it for that event.
 HANDLER, HANDLER_STOCK = 0x28dd1978, bytes.fromhex('2de9 f043')    # push.w {r4-r9,lr}
-# Bypass Assign > MIDI In: the first step up from Off is CC 4 (movs r2,#4); it lands on FS6's CC instead, and CC 4..19 stay below it.
+# Bypass Assign > MIDI In: the first step up from Off is CC 4 (movs r2,#4); it lands on VFS1's CC instead, and CC 4..19 stay below it.
 MIDI_IN_FIRST, MIDI_IN_FIRST_STOCK = 0x28dbc2b4, bytes.fromhex('0422')
-# A CC shows as "CC" then the digits itoa writes; after it, CC 20..24 read FS6..FS10. Bypass Assign's redraw and knob refresh, and
-# Controller Assign's CC# (a parameter on CC 20 follows FS6 too). The Command Center's CCs are ones it sends, so they keep their numbers.
+# A CC shows as "CC" then the digits itoa writes; after it, CC 20..24 read VFS1..VFS5. Bypass Assign's redraw and knob refresh, and
+# Controller Assign's CC# (a parameter on CC 20 follows VFS1 too). The Command Center's CCs are ones it sends, so they keep their numbers.
 ITOA, CC_TEXT_CALLS = 0x28daaf6c, (0x28dbb6b2, 0x28dbbcd6, 0x28d8ff4c)
 # A virtual footswitch's function runs in the stock dispatch's own code (src/m4/long_press.s enters it at these addresses), so the
 # hooks other features put in it hold: its switch on the function byte, and TogglEXP's body past its press check.
 SWITCH, SWITCH_STOCK = 0x28dd14d2, bytes.fromhex('00eb4400 6500 0379 013b 0d2b f4d8 dfe8 13f0 b000 2e00 bb00 3b00 6500 7c00 9300 ed00 0701 2201 3101 4201')
 TOGGLE_EXP, TOGGLE_EXP_STOCK = 0x28dd17fc, bytes.fromhex('c5f7 4cf8 0228 40d0')
-# Bypass Assign's redraw and knob refresh label the MIDI In knob "MIDI In" just after its text; on FS6..FS10 the label reads FootswIn.
+# Bypass Assign's redraw and knob refresh label the MIDI In knob "MIDI In" just after its text; on the virtual footswitches it reads FootswIn.
 LABEL = 0x28dc63d0
 LABEL_CALLS = ((0x28dbb6c2, 'lp_label_redraw'), (0x28dbbce6, 'lp_label_refresh'))
+# Stomp banks. The footswitch dispatch's Stomp case ends in a tail call (b.w) of the stock toggle (object, k), for a press and for a
+# momentary release; nothing else calls the toggle. MIDI CC 71 tests for an open tuner with its value in r4, before it ignores 6 and up.
+STOMP_TAIL, STOMP_TOGGLE = 0x28dd1556, 0x28dd10c0
+CC71_VIEW_CALL, VIEW_IS = 0x28d9b1dc, 0x28d96134
+# The preset parser, before which a load goes back to bank A (More Snapshots chains it too), and the footswitch tick (fspv-tick, in the
+# key task), as registered, after which a bank change refreshes the rings and lays the Home labels out
+PARSE, PARSE_STOCK = 0x28de42c4, bytes.fromhex('2de9 f04f')     # push.w {r4-r11,lr}
+TICK_LIT, TICK = 0x28dd2944, 0x28dd1015
+BANK_KEY = 0x67                     # the bank a preset was saved in, in its file, through tools/patch_menu.py's preset keys (none in A)
+# In a later bank FS1..FS3's labels and rings show the bank's blocks: the Home label builder 0x28dc7e80's Stomp case and the ring
+# refresh 0x28dd0b3c's read footswitch k's first node, then its custom colour flag, and the label's custom label flag and the ring's
+# looper test, each (lists, k); a synthetic node in a later bank, and 0 for those three after it
+FIRST_NODE, CUSTOM_COLOUR, CUSTOM_LABEL, LOOPER_FIRST = 0x28dd71e4, 0x28dd8340, 0x28dd7fc0, 0x28dd7270
+# A lone touch's release in the footswitch handler reads footswitch k's first node and selects its block (Stomp Select): in bank B
+# and on, the block its label shows
+TOUCH_SELECT = 0x28dd210c
+# The top view's paint (preset number, name, snapshot icon), as registered: after it, the bank badge beside the preset number
+TOP_PAINT_LIT, TOP_PAINT = 0x28d96d90, 0x28dca359
+DISPLAY_CALLS = ((0x28dc802e, FIRST_NODE, 'lp_label_node', "the Home label builder's read of a footswitch's first node"),
+                 (0x28dc8040, CUSTOM_COLOUR, 'lp_label_colour', "the Home label builder's custom colour flag"),
+                 (0x28dc80be, CUSTOM_LABEL, 'lp_label_custom', "the Home label builder's custom label flag"),
+                 (0x28dd0c70, FIRST_NODE, 'lp_led_node', "the ring refresh's read of a footswitch's first node"),
+                 (0x28dd0c82, CUSTOM_COLOUR, 'lp_led_colour', "the ring refresh's custom colour flag"),
+                 (0x28dd0ca0, LOOPER_FIRST, 'lp_led_looper', "the ring refresh's looper test"))
 
 XL_HANDLER, XL_HANDLER_STOCK = 0x28dd9c08, bytes.fromhex('2de9f043')
 XL_LISTENER = 0x28ddb358
@@ -69,11 +98,6 @@ XL_STOCK_CHECKS = (
     (0x28dd9300, '10b580f84d10'),
     (0x28dd99ac, '062302aa15214cf0b5f9'),
 )
-
-
-def long_press_inc(layout=pm.STOMP_MENU):
-    first = 9 if layout.base == pm.XL_MENU.base else 6
-    return f'.equ VIRTUAL_FIRST, {first}\n'
 
 
 def xl_long_press_inc(snapshot_cc69=0):
@@ -102,7 +126,7 @@ def apply(p):
     if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base:
         return apply_xl(p)
     hook = p.own_entry(HANDLER, HANDLER_STOCK, 'the footswitch event handler')
-    m = p.module(MODULE, inc={'long_press.inc': long_press_inc(getattr(p, 'layout', pm.STOMP_MENU))})
+    m = p.module(MODULE)
     p.expect(SWITCH, SWITCH_STOCK, 'the footswitch dispatch\'s switch on the function')
     p.expect(TOGGLE_EXP, TOGGLE_EXP_STOCK, 'the footswitch dispatch\'s TogglEXP')
     p.expect(MIDI_IN_FIRST, MIDI_IN_FIRST_STOCK, 'the MIDI In knob\'s first CC')
@@ -111,6 +135,15 @@ def apply(p):
         p.chain_bl(site, ITOA, after=m['lp_cc_text'])
     for site, handler in LABEL_CALLS:
         p.own_call(site, LABEL, 'the MIDI In knob\'s label', m[handler])
+    p.own_call(STOMP_TAIL, STOMP_TOGGLE, "the footswitch dispatch's Stomp tail call of the toggle", m['lp_stomp'])
+    p.own_call(CC71_VIEW_CALL, VIEW_IS, "MIDI CC 71's test for an open tuner", m['lp_cc71'])
+    p.chain_entry(PARSE, PARSE_STOCK, before=m['lp_loaded'])
+    p.preset_key(BANK_KEY, m['lp_key_write'], m['lp_key_found'])
+    p.chain_ptr(TICK_LIT, TICK, after=m['lp_tick'])
+    for site, stock, handler, what in DISPLAY_CALLS:
+        p.own_call(site, stock, what, m[handler])
+    p.own_call(TOUCH_SELECT, FIRST_NODE, "a touch's select of footswitch k's first block", m['lp_touch_node'])
+    p.chain_ptr(TOP_PAINT_LIT, TOP_PAINT, after=m['lp_top_paint'])
     a = pm.Asm(p.next())
     a.movw_movt(2, hook.stock | 1)
     a.bw(m['lp_event'])

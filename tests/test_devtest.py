@@ -105,6 +105,55 @@ def test_home_is_the_large_preset_number_without_the_menu():
     assert not unit(EDIT).at_home() and not unit(MENU).at_home()
 
 
+@pytest.mark.parametrize('number', ['007', '007 B', '07B', '07BA', '100 • 07B', '120 • 007 E'])
+def test_home_takes_bank_numbers_the_bpm_before_and_the_stomp_bank_letter_after(number):
+    assert unit([('97', 0, 3, 20, 14), (number, 114, 3, 120, 34)] + HOME[2:]).at_home()
+
+
+@pytest.mark.parametrize('line', ['41A New Preset', '1007', 'BAS:Studio Jazz'])
+def test_home_is_not_a_large_line_that_only_holds_a_number(line):
+    assert not unit([(line, 6, 3, 300, 34)] + HOME[2:]).at_home()
+
+
+def test_home_takes_the_number_word_when_vision_reads_the_badge_as_a_mark():
+    """'•01A [': the badge's letter read as a bracket; the number is a word of its own."""
+    line = ('•01A [', 69, 2, 120, 37, ('•01A', 69, 2, 70, 37), ('[', 170, 2, 10, 37))
+    assert unit([('99', 0, 3, 20, 23), line] + HOME[2:]).at_home()
+
+
+
+def test_home_takes_an_o_beside_the_numbers_digits_as_0():
+    """'•O1A': the BPM display's dot and the 0 beside it read as one word, the 0 as the letter O."""
+    line = ('•O1A', 69, 0, 70, 37, ('•O1A', 69, 0, 70, 37))
+    assert unit([('99', 0, 4, 20, 23), line] + HOME[2:]).at_home()
+    assert not unit([('BAS:Studio Jazz', 6, 3, 300, 34)] + HOME[2:]).at_home()
+
+
+def test_home_takes_the_number_word_with_the_badge_letter_after_the_bpm_and_its_dot():
+    """'99 0 39CA' (all-in 1211): the BPM display, its dot read as 0, and the number with the bank badge's letter joined to it."""
+    line = ('99 0 39CA', 0, 2, 250, 37, ('99', 0, 4, 20, 23), ('0', 40, 2, 20, 37), ('39CA', 114, 2, 120, 37))
+    assert unit([line] + HOME[2:]).at_home()
+
+def test_the_edit_views_title_is_not_home_even_word_by_word():
+    title = ('01A FX:Stereo Swirl', 0, 6, 300, 26, ('01A', 0, 6, 40, 26), ('FX:Stereo', 50, 6, 120, 26), ('Swirl', 180, 6, 80, 26))
+    assert not unit([title] + HOME[2:]).at_home()
+
+
+def badge_frame(letter_pixel):
+    img = np.zeros((hm.H, hm.W, 3), np.uint8)
+    img[5:35, 216:246] = 255
+    img[7:33, 218:244] = 0
+    img[10 + letter_pixel, 225] = 255
+    return img
+
+
+def test_the_bank_badge_is_its_inside_while_its_white_outline_shows():
+    u = unit(HOME)
+    a, b = u.pixels((219, 8, 24, 24), badge_frame(0)), dt.bank_badge(u, badge_frame(5))
+    assert dt.bank_badge(u, np.zeros((hm.H, hm.W, 3), np.uint8)) is None
+    assert (dt.bank_badge(u, badge_frame(0)) == a).all() and (b != a).any()
+
+
 def test_see_waits_and_fails_with_what_was_on_the_screen():
     u = unit(EDIT, EDIT, HOME)
     assert u.see('tuner').text == 'TUNER'
@@ -178,17 +227,17 @@ def test_a_ring_is_waited_for_until_it_is_wanted():
     assert dt.ring(u, 0, timeout=0, want=lambda c, mode: dt.teal(c)) == (0xffffff, 1), 'the last one when time is up'
 
 
-# Global Settings > Footswitches: FS1..FS3 Hold on one page (FS1 Hold's value reads FS6), FS6..FS8 Function on a later one
-HOLD_PAGE = [('Footswitches', 100, 120, 120, 20), ('FS6', 30, 160, 40, 16), ('FS7', 136, 160, 40, 16), ('FS8', 242, 160, 40, 16),
+# Global Settings > Footswitches: FS1..FS3 Hold on one page (FS1 Hold's value reads VFS1), VFS1..VFS3 Function on a later one
+HOLD_PAGE = [('Footswitches', 100, 120, 120, 20), ('VFS1', 30, 160, 40, 16), ('VFS2', 136, 160, 40, 16), ('VFS3', 242, 160, 40, 16),
              ('Function', 15, 200, 80, 16), ('FS1 Hold', 15, 218, 80, 16), ('FS2 Hold', 121, 218, 80, 16)]
-FUNCTION_PAGE = [('Footswitches', 100, 120, 120, 20), ('Stomp 6', 20, 160, 70, 16), ('Function', 121, 200, 80, 16),
-                 ('FS6', 30, 218, 40, 16), ('FS7', 136, 218, 40, 16), ('FS8', 242, 218, 40, 16)]
+FUNCTION_PAGE = [('Footswitches', 100, 120, 120, 20), ('Stomp V1', 20, 160, 70, 16), ('Function', 121, 200, 80, 16),
+                 ('VFS1', 30, 218, 40, 16), ('VFS2', 136, 218, 40, 16), ('VFS3', 242, 218, 40, 16)]
 
 
 def test_a_knob_is_found_by_its_label_not_by_a_value_that_reads_the_same():
     u = unit(HOLD_PAGE, HOLD_PAGE, FUNCTION_PAGE)
     assert dt.label_knob(u, 'FS2 Hold') == 2
-    assert dt.label_knob(u, 'FS6') == 1, 'FS1 Hold\'s value FS6 is not the label'
+    assert dt.label_knob(u, 'VFS1') == 1, 'FS1 Hold\'s value VFS1 is not the label'
     page_right = hm.STOMP['page_right']['press'][1]
     assert [blob[1] for _, _, blob in u.s.sent] == [page_right, page_right], 'one page right: PAGE▶ pressed, then released'
     with pytest.raises(dt.Fail, match='no knob labelled'):
@@ -345,6 +394,13 @@ def test_a_run_puts_home_in_stomp_mode_for_each_case_and_back_after(tmp_path, mo
     assert [r['status'] for r in dt.run()] == ['PASS', 'FAIL', 'PASS']
     assert modes == [0, 0, 0], 'Stomp mode for each case, again after one failed in another mode'
     assert units[0].mode == 3, 'Snapshot mode, as the run found it'
+
+
+def test_stomp_banks_skips_when_the_run_found_no_stomp_mode():
+    u = unit(HOME)
+    u.in_stomp = False
+    with pytest.raises(dt.Skip, match='Stomp and Scroll'):
+        dt.t_stomp_banks(u)
 
 
 # Global Settings > Displays, page 1: LED Ring Brightness, then Tap LED Color in the stock Tap Tempo LED's slot (REPLACES = 26)
