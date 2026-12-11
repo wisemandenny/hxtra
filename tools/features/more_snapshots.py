@@ -7,6 +7,7 @@ has a bank B, the next and previous snapshot footswitches and MIDI CC 69 run thr
 previous on 1 to 6, previous on 4 to 3. MIDI CC 69's values 0..2 select snapshots 1..3 and 3..5 snapshots 4..6, from either bank. In
 4-6 the preset list's Knob 2 shows 4, 5 or 6 and CC69:003..005, so they are renamed there as 1-3 are, and a cleared name is SNAPSHOT 4..6.
 On the HX Stomp XL (src/m4/more_snapshots_xl.s) the lit snapshot footswitch pressed again flips between 1-4 and 5-8."""
+import usb_commands
 import struct
 import types
 
@@ -24,6 +25,7 @@ XL_PORTED = True
 XL_SETTINGS = ()
 MODULE = 'src/m4/more_snapshots.s'
 XL_MODULE = 'src/m4/more_snapshots_xl.s'
+REGISTER_ALL_CALL, REGISTER_ALL = 0x28d96adc, 0x28e1661c       # the boot's call of the editor's command registrations (Stomp)
 
 SELECT = 0x28de2f90                 # (manager, index): recalls a snapshot; chained before, for the snapshot it leaves
 SELECT_STOCK = bytes.fromhex('2de9 f04f')                         # push.w {r4-r11,lr}
@@ -214,7 +216,8 @@ def apply_xl(p):
 def apply(p):
     if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base:
         return apply_xl(p)
-    m = p.module(MODULE)
+    m = p.module(MODULE, inc={'usb.inc': usb_commands.inc('more_snapshots')})
+    p.chain_bl(REGISTER_ALL_CALL, REGISTER_ALL, after=m['snaps_usb_register'])
     p.own_call(FS_SELECT_CALL, SELECT, "the footswitch functions' call of select", m['snaps_select'])
     p.own_call(ACTION_SELECT_CALL, SELECT, "the snapshot action's call of select", m['snaps_action_select'])
     p.own_call(NEXT_CUR, CUR_GET, "footswitch next's read of the current snapshot", m['snaps_next_cur'])

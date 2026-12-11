@@ -40,3 +40,28 @@ Six snapshots: a second bank, B (4..6), on the same three footswitches, kept in 
 - **Bank B's snapshots never edited** [verified on unit] (2026-11-24, run from RAM; a test preset with two Gain blocks and snapshots 1..3 each with its own block states, a 220 Hz tone through USB measured after each MIDI CC 69 select): snapshots 4..6 that were only made (each taking the sound of the snapshot left, as above) took the sound of whichever snapshot was left again on every later visit, within bank B too. Seen with Snapshot Edits on Discard on the local all-in build of upstream next with this branch (MD5 `ee99d97cb9d7fe94f7da30423c7649ca`), and on Recall and Discard on that build with a third bank added (`aa5e94f6efe1ea94756228fdf5ada8dc`). Stock select fills an unused record without marking it valid, and only an edit marks it ([m4/snapshots.md](../m4/snapshots.md)), so this is how stock's unused snapshots behave. On the second build, once a block was toggled in the Edit view on each of them (Recall), every one kept its own state across the banks, through a save and a reload too. `tests/test_more_snapshots.py` models stock select that way (it marked a filled record valid before). **Bank B marked when made** [verified offline] (2026-12-08, `tests/test_more_snapshots.py`): an unedited 6 reached by previous from 1 took 1's values and sent nothing, as record 0 stands in for the snapshot left during a cross and select filled 6 from it. Now `snaps_own`, under the manager lock before each cross's swap while bank A is live, gives each unmarked bank B record bank A's sound at its index with stock's copy `0x28de12d4(manager, to, from, 0)` (block states, controller and footswitch entries, tempo; not the name or colour) and marks it (`+0x24b`). So 4..6 start as copies of 1..3 and keep their sound without an edit, and select recalls them, sending their Command Center values. A bank B from a file saved before this has unmarked records for snapshots never edited: they get the same at the first cross after the load, as bank A is not parsed yet when bank B is staged. Bank A's records are left as stock.
 
 The snapshot manager and select: [m4/snapshots.md](../m4/snapshots.md). The preset file: [m4/presets.md](../m4/presets.md).
+
+## USB: command `0x65`, the snapshot banks [verified offline: tests/test_more_snapshots.py `test_usb_*`; not yet run on the unit]
+
+HX Edit's editor service (service 6) gets one more command. It claims `0x65` in `tools/usb_commands.py`, and stock HX Edit never sends it. It is registered at boot by a `chain_bl` after `0x28d96adc`, the same call the setlists feature (#319) chains for `0x64`. The framing is in `tools/hx_ctl.py`'s docstring.
+
+| Request params (key `0x65`) | Action |
+| --- | --- |
+| nil, `{}`, or a map without `0x5c` | read |
+| `{0x5c: n}`, n 0..5 | select snapshot n+1 as MIDI CC 69's value n does (`snaps_value`): within the live bank it's the stock select; in the other bank it's a flip, which makes bank B if the preset has none; then read |
+| `{0x5c: n, 0x6d: name}` | rename snapshot n+1, then read |
+
+Rename details:
+- The name lives in its record: `+0x24c` is 1 once renamed, `+0x255` holds up to 10 characters (the stock limit).
+- A snapshot in the live bank goes through the stock rename `0x28de3888(manager, index, name)` and the three UI calls `0x28d9615c`, `0x28d961dc`, `0x28d9625c` after it, as HX Edit's own rename (`0x28e1c040`) does. `""` calls the stock `0x28de38c8(manager, index)`, which gives the record its default name.
+- A snapshot in the other bank is renamed in `snaps_shadow` under the manager's lock. `""` clears only the renamed byte, so the footswitch shows its camera again.
+- Renaming 4..6 of a preset with no bank B is refused.
+- Keys may come in any order. `0x5c` takes a positive fixint or uint8, and `0x6d` takes str (fixstr or str8) or bin8.
+
+Reply: `{0x66: seq, 0x67: 0, 0x68: {0: bank B exists (bool), 1: live bank (0 A, 1 B), 2: current snapshot 0..5 (live bank × 3 + the manager's index), 3: [6 x fixstr]}}`. Names 1..3 come from bank A's records and 4..6 from bank B's, wherever each bank is (the manager or the shadow). A snapshot that isn't renamed, or 4..6 with no bank B, is `""`. A bad request gets the service's error reply, status 255 with `{0x6f: -3}`: n outside 0..5, a name without n, params that aren't a map, a value that runs past the request, or a rename of 4..6 with no bank B.
+
+Example (`tools/hx_ctl.py`): `hx_ctl.py snap-bank`, `hx_ctl.py snap-select 3`, `hx_ctl.py snap-rename 3 Solo`; in Python `hx.snap_banks()`, `hx.snap_select(3)`, `hx.snap_rename(3, 'Solo')`.
+
+**HX Edit's get-edit-buffer (`0x16`) still flips** [decision, 2026-12-08]: its serializer `0x28deacf4` (called at `0x28e1c5b2`) keeps `snaps_saving` and `snaps_saved`. With bank B live, a read flips to bank A and back, a short audible recall, and the blob's snapshots 1..3 are bank A's. Not flipping would hand an editor bank B's records as snapshots 1..3. An editor that reads, edits and writes the edit buffer back (`hx_ctl.py set-model`, Stomp Lab) would then put bank B into bank A, and an HX Edit save through the same serializer would too. Key `0x64` is not in the `0x16` blob either way: the preset-key writers run only at the save's call `0x28df20f2`. Until bank B goes over USB on its own, an editor reads it only by name and state (`0x65`).
+
+On this tree the reply is packed, and a rename in the bank not live is written, under the DSP model's lock D (`snaps_dsp_lock`), so no cross or serializer runs in between; a rename in the live bank lets D go first, since the stock rename posts to the editor. The command is the HX Stomp's only: the XL module does not register it.
