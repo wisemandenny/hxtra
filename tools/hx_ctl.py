@@ -22,6 +22,9 @@ Protocol (as seen from the host and checked on the unit):
      0x2b move a block {0x4b: from, 0x4c: to} (grid positions = preset[0][22] indices:
           10 * path + slot + 1 on the Stomp)
      0x51 UI events <8 bytes each> (HXtra builds with HX_USB_INPUT=1: tools/hx_input.py)
+     0x64 setlist names (HXtra builds with HX_SETLISTS=1): params nil -> [8 str], setlist 1's
+          first, "" unnamed; {0x6b: setlist 0..7, 0x6d: name} renames it (16 characters kept,
+          "" clears) and returns the 8 (docs/research/features/setlists.md)
   Librarian (service 2): 0x01 preset list {0x6b: setlist}.
   Nothing here saves to the unit's storage (HX Edit's "save" is a separate command that
   this tool does not send).
@@ -40,6 +43,8 @@ Examples:
   hx_ctl.py select 3                    # preset 3 (0-based) of the current setlist, via USB
   hx_ctl.py select 3 --midi             # same with a USB-MIDI Program Change
   hx_ctl.py presets
+  hx_ctl.py setlist-names               # the 8 setlist names (HX_SETLISTS builds)
+  hx_ctl.py setlist-names --set 2 Sunday   # rename setlist 3 (0-based 2), then list them
   hx_ctl.py get-preset -o cur.json
   hx_ctl.py set-model --slot 0 --model-id 572 --clear-after
   hx_ctl.py load-preset cur.json
@@ -71,6 +76,7 @@ K_SETLIST, K_PRESET, K_NAME, K_PBLOB = 0x6B, 0x6C, 0x6D, 0x6E
 
 CMD_LOAD_PRESET, CMD_SET_EDITBUF, CMD_GET_EDITBUF, CMD_GET_CURRENT = 0x14, 0x15, 0x16, 0x17
 CMD_MOVE_BLOCK = 0x2B
+CMD_SETLIST_NAMES = 0x64               # HXtra builds with HX_SETLISTS=1 (src/m4/setlists.s)
 CMD_INPUT = 0x51                       # HXtra builds with HX_USB_INPUT=1: UI events (tools/usb_commands.py, tools/hx_input.py)
 K_MOVE_FROM, K_MOVE_TO = 0x4B, 0x4C
 CMD_LIB_PRESET_LIST = 0x01
@@ -660,6 +666,15 @@ class HxCtl:
         """UI events, 8 bytes each, for the unit to queue as its controls queue theirs (a build with HX_USB_INPUT=1)."""
         self.ed.request(CMD_INPUT, bytes(blob))
 
+    def setlist_names(self):
+        """HX_SETLISTS builds: the 8 setlist names, setlist 1's first; an unnamed setlist is ''."""
+        return [clean_name(n) for n in self.ed.request(CMD_SETLIST_NAMES, None)]
+
+    def rename_setlist(self, setlist, name):
+        """HX_SETLISTS builds: rename setlist 0..7 (16 characters kept; '' clears it); -> the 8 names."""
+        r = self.ed.request(CMD_SETLIST_NAMES, {K_SETLIST: setlist, K_NAME: name[:16]})
+        return [clean_name(n) for n in r]
+
     # -- librarian
     def preset_list(self, setlist=None):
         if setlist is None:
@@ -752,6 +767,8 @@ def main(argv=None):
     sp = sub.add_parser('presets', help='list preset names of the current or given setlist')
     sp.add_argument('--setlist', type=int)
     sp.add_argument('--raw', action='store_true')
+    sp = sub.add_parser('setlist-names', help='HX_SETLISTS builds: list the 8 setlist names, or rename one')
+    sp.add_argument('--set', nargs=2, metavar=('SETLIST', 'NAME'), help='rename SETLIST (0-based, 0..7) to NAME first')
     sp = sub.add_parser('get-preset', help='dump the edit buffer as JSON (and optionally the raw blob)')
     sp.add_argument('-o', '--output', help='JSON file (default stdout)')
     sp.add_argument('--bin', help='also write the raw l6-helix blob here')
@@ -843,6 +860,13 @@ def main(argv=None):
             else:
                 for i, name in preset_names(r):
                     print('%3d  %s' % (i, name))
+        elif args.cmd == 'setlist-names':
+            if args.set:
+                names = hx.rename_setlist(int(args.set[0]), args.set[1])
+            else:
+                names = hx.setlist_names()
+            for i, name in enumerate(names):
+                print('%d  %s' % (i + 1, name))
         elif args.cmd == 'get-preset':
             c = hx.current()
             blob = hx.get_preset_blob()
