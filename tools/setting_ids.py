@@ -82,6 +82,8 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xe9, 113, 8, 4, 'exp_display.left', "past Preset LED Color's bits 0..7"),
     (0xea, 113, 12, 4, 'exp_display.right', ''),
     (0xeb, 112, 2, 3, 'phones_block.monitor', 'container 112 bits 2..4 (bit 4 since Dry and Input), beside usb_monitor.path_a'),
+    (0xf6, 112, 7, 8, 'usb_monitor.usb34_trim', 'past bits 5..6, which More Blocks (0xf5) takes; from_default, so a unit that '
+                                                 'wrote 112 reads 0 dB here'),
     (0xf1, 111, 4, 4, 'label_color.color', "beside Tap LED Color's bits 0..3; units that stored it read 0 here, so 0 is the default"),
     (0xf2, 115, 4, 4, 'gr.seg_size', "beside looper's bits 0..3"),
     (0xf3, 115, 8, 2, 'gr.show_db', ''),

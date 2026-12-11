@@ -2,13 +2,18 @@
 @ field of the main-store record of a dead float ID 105..116, which the stock Globals file saves with the other 136 records.
 @ tools/patch_menu.py owns GET_VALUE, the limits getter, the class function and the long-label function for virt_get, virt_limits,
 @ virt_class and virt_label, and its HXtra turn and click caves enter virt_turn and virt_click. Features store through virt_set
-@ (hxtra.inc's hxtra_setting_set), as the stock setter refuses these IDs.
+@ (hxtra.inc's hxtra_setting_set), as the stock setter refuses these IDs. A from_default setting (FROM_DEFAULT in its width byte)
+@ keeps its value less its default, modulo its values, so a field no build wrote yet reads its default; VIRT_FROM_DEFAULT assembles
+@ that code only into a build that has one. The stock step moves an int whose range is wider than STEP_RANGE by range / 50 a detent
+@ (0x28dfe762); VIRT_WIDE, in a build with such a setting, hands the step a STEP_RANGE window around the value instead, so every
+@ setting moves one value a detent.
 .syntax unified
 .thumb
 .include "virtual.inc"
 .equ RECORD, 40
 .equ INT, 2
 .equ ENTRY, 8                       @ a table entry: ID (2 bytes), container, first bit, bits, max, default, label index
+.equ STEP_RANGE, 0x80               @ the widest int range the stock step moves one value a detent
 
 .thumb_func
 virt_get:                           @ GET_VALUE(r0 ID, r1 out): {type, value} at out
@@ -117,6 +122,23 @@ virt_turn:                          @ the HXtra turn, from its cave: r0 view, r1
     strb r0, [sp, #40]
     ldr r7, [sp, #12]               @ fill's value
     str r7, [sp, #44]
+.ifdef VIRT_WIDE
+    ldrb r0, [r6, #5]
+    cmp r0, #STEP_RANGE
+    bls 1f
+    sub.w r1, r7, #STEP_RANGE / 2   @ a wide setting: min and max a STEP_RANGE window around the value, within 0..max
+    sub.w r2, r0, #STEP_RANGE
+    cmp r1, r2
+    it gt
+    movgt r1, r2
+    cmp r1, #0
+    it lt
+    movlt r1, #0
+    str r1, [sp, #20]
+    add.w r1, r1, #STEP_RANGE
+    str r1, [sp, #28]
+1:
+.endif
     ldr r3, =SETTINGS_CTX
     blx r3
     sub sp, #16                     @ the step's stack arguments; the buffers above move up by 16
@@ -222,6 +244,9 @@ record:                             @ r0 entry -> r0 its container's record
 
 mask:                               @ r0 entry -> r0 its field's mask, in place
     ldrb r1, [r0, #4]
+.ifdef VIRT_FROM_DEFAULT
+    bic r1, r1, #FROM_DEFAULT
+.endif
     ldrb r2, [r0, #3]
     movs r0, #1
     lsls r0, r1                     @ a shift by 32 gives 0, so a 32-bit field's mask is all ones
@@ -245,7 +270,21 @@ value:                              @ r0 entry -> r0 its value: the default whil
     lsrs r0, r1
     ldrb r1, [r4, #5]
     cmp r0, r1
+.ifdef VIRT_FROM_DEFAULT
+    bhi 1f
+    ldrb r2, [r4, #4]
+    tst r2, #FROM_DEFAULT
+    beq 2f
+    ldrb r2, [r4, #6]
+    add r0, r2                      @ the field holds value - default, modulo max + 1
+    cmp r0, r1
+    itt hi
+    subhi r0, r0, r1
+    subhi r0, r0, #1
+    b 2f
+.else
     bls 2f
+.endif
 1:  ldrb r0, [r4, #6]
 2:  pop {r4, r5, r6, pc}
 
@@ -275,6 +314,18 @@ store:                              @ r0 entry, r1 value: its field set in the c
     push {r4, r5, r6, lr}
     mov r4, r0
     mov r5, r1
+.ifdef VIRT_FROM_DEFAULT
+    ldrb r1, [r4, #4]
+    tst r1, #FROM_DEFAULT
+    beq 3f
+    ldrb r1, [r4, #6]
+    subs r5, r5, r1                 @ value - default, modulo max + 1
+    bpl 3f
+    ldrb r1, [r4, #5]
+    add r5, r1
+    adds r5, #1
+3:
+.endif
     ldr r0, =STORE_LOCK
     ldr r3, =MUTEX_LOCK
     blx r3
@@ -317,6 +368,12 @@ defaults:                           @ r0 container -> r0 every field's default i
     cmp r4, r0
     bne 2f
     ldrb r4, [r1, #6]
+.ifdef VIRT_FROM_DEFAULT
+    ldrb r5, [r1, #4]
+    tst r5, #FROM_DEFAULT
+    it ne
+    movne r4, #0                    @ a from_default field holds its default as 0
+.endif
     ldrb r5, [r1, #3]
     lsls r4, r5
     orrs r3, r4
