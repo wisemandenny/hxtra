@@ -948,6 +948,7 @@ def menu_entries(load, mods=None, env=os.environ, ids=None, cwd=None, virtual=No
             check_setting(features.name(m), s)
             mine.append((p.id(f'{features.name(m)}.{s.key}'), s))
         stored += mine
+        mine = [(pid, s) for pid, s in mine if s.shown]      # a Setting shown=False keeps its ID but gets no slot
         menu = getattr(m, 'MENU', True)
         if isinstance(menu, str) and menu not in layout.categories:
             raise SystemExit(f'patch-menu: {features.name(m)}: MENU is True, False or one of {", ".join(STOCK_CATEGORIES)}')

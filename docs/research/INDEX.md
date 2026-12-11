@@ -90,6 +90,7 @@ Before writing anything, read [conventions.md](conventions.md): the status tags,
 | [features/phones-block.md](features/phones-block.md) | the Phones block, HP Block, Dry and Input: the phones' gains and writers, the bus, the Input blocks' taps, the graph's order, the code word shared with USB monitoring, Phones Monitor replaced | working on the phones, on a block that sends to an output, or on USB Input Trim's code word |
 | [features/volume-off.md](features/volume-off.md) | Volume Off: Volume Controls replaced with Off; the stock 0x9c/0x9d settings, the knob's curve, every send of its level and the boot order | working on the VOLUME knob, Volume Controls or the outputs' levels |
 | [features/screen-mirror.md](features/screen-mirror.md) | the screen on a computer: the command, the frame coding, the Mac viewer and recorder | working on the screen mirror, or recording a demo |
+| [features/setlists.md](features/setlists.md) | eight setlists: the setlist list, saving into any setlist, the names and USB command `0x64` | working on setlists, or reading setlist names from an editor |
 | [features/usb-input.md](features/usb-input.md) | footswitches, knobs and buttons pressed from a computer: the command, the key queue, `tools/hx_input.py` | driving the unit from a script or a test |
 
 ## Other docs
