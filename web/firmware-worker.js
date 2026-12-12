@@ -27,7 +27,7 @@ var STOCK_MD5 = {
   "329e3a26d60d3de1988b6785fa833ee1": "HX_Stomp_XL",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "79cf37b4ebd927b5580d762c320963f8",
+  "HX_Stomp": "d3c35f228cdb03653db92e0c4c5f9065",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
@@ -156,7 +156,6 @@ var SOURCES = [
   "src/sharc/midi_block.asm",
   "src/sharc/phones_block.asm",
   "src/sharc/phones_send.asm",
-  "src/sharc/gr.asm",
   "src/sharc/fx_gate.asm",
   "src/sharc/gate_sidechain.asm",
   "src/sharc/usb_monitor.asm",
@@ -383,12 +382,10 @@ async function build(stock, flags, slots, requestedUnit) {
            ["tools/patch_usbmon.py", "build/nam_lite.l6ia", "build/nam_lite_usbmon.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_usbmon.l6ia", "/repo/build/nam_lite.l6ia");
     }
-    if (flags.indexOf("HX_GR") >= 0) {
-      // last, as in build.py: every step that adds a model rebuilds the tails its knobs live in
-      step(5, "Adding the kernel to the DSP program…",
-           ["tools/patch_comp.py", "build/nam_lite.l6ia", "build/nam_lite_comp.l6ia"]);
-      p.FS.rename("/repo/build/nam_lite_comp.l6ia", "/repo/build/nam_lite.l6ia");
-    }
+    // always, last, as in build.py: every step that adds a model rebuilds the tails the GR meter's knobs live in
+    step(5, "Adding the GR meter's knobs to the compressors…",
+         ["tools/patch_comp.py", "build/nam_lite.l6ia", "build/nam_lite_comp.l6ia"]);
+    p.FS.rename("/repo/build/nam_lite_comp.l6ia", "/repo/build/nam_lite.l6ia");
     var verify = ["tools/l6ia_verify.py", "build/nam_lite.l6ia"];
     if (unit === "HX_Stomp")
       verify.push("--e3-max", "0x" + E3_MAX.toString(16));
