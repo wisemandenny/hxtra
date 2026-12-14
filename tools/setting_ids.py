@@ -89,6 +89,8 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xed, 116, 0, 4, 'long_press.fs6_hold', ''),
     (0xee, 116, 4, 4, 'long_press.fs7_hold', ''),
     (0xef, 116, 8, 4, 'long_press.fs8_hold', ''),
+    (0xf8, 114, 4, 4, 'setlists.current', "beside more_snapshots' bits 0..1"),
+    (0xf9, 114, 8, 2, 'setlists.enabled', ''),
 )
 
 

@@ -64,6 +64,7 @@ class Setting:
     label: bytes            # b'Section\nName', at most 8 characters before the newline and 9 after it, as the stock labels
     values: tuple           # the value strings, value 0 first; at most 19 bytes each
     default: int = 0        # what a reset sets; an unset ID reads 0
+    shown: bool = True      # False: kept (its ID, limits and hxtra.inc lines) but on no page, as MENU False does for a feature's all
 
     @property
     def max(self):

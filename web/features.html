@@ -223,6 +223,12 @@
     <td>-</td>
     </tr>
     <tr>
+    <td><a href="#setlists" data-i18n="setlists.name">Setlists</a></td>
+    <td data-i18n="setlists.desc">Eight setlists of 126 presets instead of one, each with its own name: pick one from a list on the Home screen, or with MIDI CC 32.</td>
+    <td data-i18n="setlists.floc">Home screen: press the Upper Knob; the Save screen</td>
+    <td>-</td>
+    </tr>
+    <tr>
     <td><a href="#tap-command" data-i18n="tap-command.name">Tap Command</a></td>
     <td data-i18n="tap-command.desc">Tap tempo only in the presets that want it: a Tap command in the Command Center, saved with the preset, turns FS1–FS5 into a tap tempo switch; on FS1–FS3 its ring blinks the tempo.</td>
     <td data-i18n="tap-command.floc">Menu &gt; Command Center, on an FS slot</td>
@@ -952,6 +958,25 @@
       </div>
     </section>
 
+    <section class="card feat" id="setlists">
+      <h2><img class="ico" src="../docs/assets/icons/setlists.svg" width="28" height="28" alt=""><span data-i18n="setlists.name">Setlists</span></h2>
+      <p data-i18n="setlists.p1">A stock HX Stomp has one setlist of 126 presets (1A–42C). With Setlists it has eight, 1,008 presets in all. The footswitches, preset scrolling and MIDI Program Change stay inside the current setlist.</p>
+  <ul>
+  <li data-i18n="setlists.li1"><strong>Picking a setlist:</strong> on the Home screen, press the Upper Knob to see the eight setlists by name. Turn it to pick one and press to open its presets; press again to go back Home.</li>
+  <li data-i18n="setlists.li7"><strong>On the Home screen</strong> the current setlist shows as a page with its number, between the preset number and the snapshot camera.</li>
+  <li data-i18n="setlists.li2"><strong>Naming a setlist:</strong> on the list, press ACTION to rename the highlighted setlist (up to 16 characters). An unnamed one shows as Setlist 2, Setlist 3 and so on.</li>
+  <li data-i18n="setlists.li3"><strong>Saving into another setlist:</strong> on the Save screen, press the Upper Knob to step through setlists 1–8, and turn it to pick the slot.</li>
+  <li data-i18n="setlists.li4"><strong>MIDI:</strong> CC 32 with a value of 0–7 picks setlist 1–8 for the next Program Change, which then loads its preset there. Program Change alone stays in the current setlist.</li>
+  <li data-i18n="setlists.li8"><strong>For example,</strong> setlist 3, preset 11A: send CC 32 with value 2, then Program Change 30. Presets count from 0, three to a bank: 1A is 0, 1B is 1, 2A is 3, so 11A is (11 − 1) × 3 = 30. Use the HX Stomp's MIDI channel.</li>
+  <li data-i18n="setlists.li5"><strong>HX Edit</strong> shows the HX Stomp's current setlist: pick a setlist on the unit, then refresh HX Edit. Setlist 1 is the stock one, so its name shows in HX Edit too.</li>
+  <li data-i18n="setlists.li6"><strong>Turning it on</strong> creates setlists 2–8, each with 126 empty presets. Off (the default), the HX Stomp has its one stock setlist and goes back to setlist 1; the other setlists stay for when you turn it on again.</li>
+  </ul>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="setlists.where">Global Settings &gt; Setlists (Off by default); the HX Stomp remembers the current setlist</p>
+      </div>
+    </section>
+
     <section class="card feat" id="tap-command">
       <h2><img class="ico" src="../docs/assets/icons/tap-command.svg" width="28" height="28" alt=""><span data-i18n="tap-command.name">Tap Command</span></h2>
       <!-- demo: tap-command -->
@@ -1313,6 +1338,9 @@ var LANGS = {
     "real-block-names.name": "Nombres reales de los bloques",
     "real-block-names.desc": "Cambia el nombre de los bloques por el del equipo en que se basan: p. ej., Deez One Mod pasa a ser Boss DS-1 Mod.",
     "real-block-names.floc": "Navegador de modelos y vista Edit",
+    "setlists.name": "Setlists",
+    "setlists.desc": "Ocho setlists de 126 presets en lugar de uno, cada uno con su nombre: elige uno en una lista de la pantalla Home o con MIDI CC 32.",
+    "setlists.floc": "Pantalla Home: pulsa el Upper Knob; la pantalla Save",
     "tap-command.name": "Comando Tap",
     "tap-command.alt1": "Tap en FS2: al pulsarlo se fija el tempo y su anillo parpadea con el pulso; el siguiente preset tiene ahí un efecto",
     "tap-command.alt2": "Reloj MIDI: el anillo Tap de FS1 se vuelve azul y sigue 75 BPM, luego 150, y vuelve a rojo cuando el reloj se detiene",
@@ -1476,6 +1504,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 da a sus modelos el nombre del equipo en que se basan, con un giro (Deez One Mod, US Double Nrm). Con Nombres reales de los bloques, el navegador de modelos y la vista Edit titulan cada bloque con el nombre de ese equipo: Boss DS-1 Mod, Twin Reverb Nrm. Los nombres salen del \"based on\" de <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, con 16 caracteres como máximo.",
     "real-block-names.li1": "<strong>Qué conserva su nombre:</strong> los originales de Line 6, los bloques de utilidad y los títulos que ya son reales.",
     "real-block-names.li2": "<strong>Los presets</strong> mantienen los mismos IDs de modelo, así que un preset es igual con o sin nombres reales, y se abre con el firmware original como siempre.",
+    "setlists.p1": "Un HX Stomp de fábrica tiene un setlist de 126 presets (1A–42C). Con Setlists tiene ocho, 1008 presets en total. Los footswitches, el desplazamiento de presets y el Program Change MIDI se quedan dentro del setlist actual.",
+    "setlists.li1": "<strong>Elegir un setlist:</strong> en la pantalla Home, pulsa el Upper Knob para ver los ocho setlists por nombre. Gíralo para elegir uno y púlsalo para abrir sus presets; vuelve a pulsarlo para volver a Home.",
+    "setlists.li2": "<strong>Poner nombre a un setlist:</strong> en la lista, pulsa ACTION para renombrar el setlist resaltado (hasta 16 caracteres). Uno sin nombre aparece como Setlist 2, Setlist 3, etc.",
+    "setlists.li3": "<strong>Guardar en otro setlist:</strong> en la pantalla Save, pulsa el Upper Knob para pasar por los setlists 1–8 y gíralo para elegir la posición.",
+    "setlists.li4": "<strong>MIDI:</strong> CC 32 con un valor de 0–7 elige el setlist 1–8 para el siguiente Program Change, que carga su preset en ese setlist. Un Program Change solo se queda en el setlist actual.",
+    "setlists.li5": "<strong>HX Edit</strong> muestra el setlist actual del HX Stomp: elige un setlist en la unidad y luego actualiza HX Edit. El setlist 1 es el original, así que su nombre también aparece en HX Edit.",
+    "setlists.li6": "<strong>Al activarlo</strong> se crean los setlists 2–8, cada uno con 126 presets vacíos. Desactivado (por defecto), el HX Stomp tiene su único setlist de fábrica y vuelve al setlist 1; los demás setlists se conservan para cuando lo actives de nuevo.",
+    "setlists.li7": "<strong>En la pantalla Home</strong> el setlist actual aparece como una hoja con su número, entre el número del preset y la cámara del snapshot.",
+    "setlists.li8": "<strong>Por ejemplo,</strong> setlist 3, preset 11A: envía CC 32 con valor 2 y luego Program Change 30. Los presets se cuentan desde 0, tres por banco: 1A es 0, 1B es 1, 2A es 3, así que 11A es (11 − 1) × 3 = 30. Usa el canal MIDI del HX Stomp.",
+    "setlists.where": "Global Settings &gt; Setlists (desactivado por defecto); el HX Stomp recuerda el setlist actual",
     "tap-command.p1": "En un HX Stomp original, el tap tempo es una función global de footswitch: el TAP/TUNER de FS3, o FS4/FS5 ajustados a TAP, en todos los presets. HXtra añade un comando <strong>Tap</strong> al Command Center, que se guarda con cada preset, así que un footswitch marca el tempo solo en los presets donde lo pongas.",
     "tap-command.li1": "<strong>Configuración:</strong> el footswitch tiene que ser un interruptor Stomp, así que usa el modo de footswitch Stomp, en el que FS1 y FS2 siempre lo son; para FS3, FS4 o FS5, ajusta su función a Stomp en Global Settings &gt; Footswitches. Luego, en el preset, abre Menu &gt; Command Center, selecciona la ranura del footswitch y gira Command hasta <strong>Tap</strong> (después de Hotkey). Guarda el preset para conservarlo.",
     "tap-command.li2": "<strong>Al pulsarlo</strong> marca el tempo exactamente como el footswitch TAP. Mantenerlo pulsado no marca el tempo.",
@@ -1638,6 +1676,9 @@ var LANGS = {
     "real-block-names.name": "Nomes reais dos blocos",
     "real-block-names.desc": "Renomeia os blocos com o nome do equipamento em que se basearam: p. ex., Deez One Mod vira Boss DS-1 Mod.",
     "real-block-names.floc": "Navegador de modelos e tela Edit",
+    "setlists.name": "Setlists",
+    "setlists.desc": "Oito setlists de 126 presets em vez de um, cada um com seu nome: escolha um numa lista na tela Home ou com MIDI CC 32.",
+    "setlists.floc": "Tela Home: pressione o Upper Knob; a tela Save",
     "tap-command.name": "Comando Tap",
     "tap-command.alt1": "Tap no FS2: tocá-lo define o andamento e o anel pisca com a batida; o preset seguinte tem um efeito ali",
     "tap-command.alt2": "Clock MIDI: o anel Tap do FS1 fica azul e segue 75 BPM, depois 150, e volta ao vermelho quando o clock para",
@@ -1801,6 +1842,16 @@ var LANGS = {
     "real-block-names.p1": "A Line 6 dá aos modelos nomes inspirados no equipamento em que se baseiam, com uma variação (Deez One Mod, US Double Nrm). Com Nomes reais dos blocos, o navegador de modelos e a tela Edit dão a cada bloco o nome desse equipamento: Boss DS-1 Mod, Twin Reverb Nrm. Os nomes vêm de <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, no campo \"based on\", com no máximo 16 caracteres.",
     "real-block-names.li1": "<strong>O que mantém o nome:</strong> os modelos originais da Line 6, os blocos utilitários e os títulos que já são reais.",
     "real-block-names.li2": "<strong>Presets</strong> mantêm os mesmos IDs de modelo, então um preset é igual com ou sem nomes reais e abre no firmware original normalmente.",
+    "setlists.p1": "Um HX Stomp original tem um setlist de 126 presets (1A–42C). Com Setlists ele tem oito, 1.008 presets no total. Os footswitches, a rolagem de presets e o Program Change MIDI ficam dentro do setlist atual.",
+    "setlists.li1": "<strong>Escolher um setlist:</strong> na tela Home, pressione o Upper Knob para ver os oito setlists pelo nome. Gire para escolher um e pressione para abrir seus presets; pressione de novo para voltar à Home.",
+    "setlists.li2": "<strong>Dar nome a um setlist:</strong> na lista, pressione ACTION para renomear o setlist destacado (até 16 caracteres). Um sem nome aparece como Setlist 2, Setlist 3 e assim por diante.",
+    "setlists.li3": "<strong>Salvar em outro setlist:</strong> na tela Save, pressione o Upper Knob para passar pelos setlists 1–8 e gire para escolher a posição.",
+    "setlists.li4": "<strong>MIDI:</strong> CC 32 com valor 0–7 escolhe o setlist 1–8 para o próximo Program Change, que carrega o preset nesse setlist. Um Program Change sozinho fica no setlist atual.",
+    "setlists.li5": "<strong>HX Edit</strong> mostra o setlist atual do HX Stomp: escolha um setlist na unidade e depois atualize o HX Edit. O setlist 1 é o original, então o nome dele também aparece no HX Edit.",
+    "setlists.li6": "<strong>Ao ativar</strong> são criados os setlists 2–8, cada um com 126 presets vazios. Desativado (o padrão), o HX Stomp tem seu único setlist de fábrica e volta ao setlist 1; os outros setlists ficam guardados para quando você ativar de novo.",
+    "setlists.li7": "<strong>Na tela Home</strong> o setlist atual aparece como uma folha com o seu número, entre o número do preset e a câmera do snapshot.",
+    "setlists.li8": "<strong>Por exemplo,</strong> setlist 3, preset 11A: envie CC 32 com valor 2 e depois Program Change 30. Os presets contam a partir de 0, três por banco: 1A é 0, 1B é 1, 2A é 3, então 11A é (11 − 1) × 3 = 30. Use o canal MIDI do HX Stomp.",
+    "setlists.where": "Global Settings &gt; Setlists (desativado por padrão); o HX Stomp lembra o setlist atual",
     "tap-command.p1": "Num HX Stomp original, o tap tempo é uma função global de footswitch: o TAP/TUNER do FS3, ou FS4/FS5 configurados como TAP, em todos os presets. O HXtra adiciona um comando <strong>Tap</strong> ao Command Center, que é salvo com cada preset, então um footswitch marca o andamento só nos presets em que você o colocar.",
     "tap-command.li1": "<strong>Configuração:</strong> o footswitch precisa ser um botão Stomp, então use o modo de footswitch Stomp, em que FS1 e FS2 sempre são; para FS3, FS4 ou FS5, configure a função dele como Stomp em Global Settings &gt; Footswitches. Depois, no preset, abra Menu &gt; Command Center, selecione o slot do footswitch e gire Command até <strong>Tap</strong> (depois de Hotkey). Salve o preset para mantê-lo.",
     "tap-command.li2": "<strong>Pressioná-lo</strong> marca o andamento exatamente como o footswitch TAP. Segurá-lo não marca o andamento.",
@@ -1963,6 +2014,9 @@ var LANGS = {
     "real-block-names.name": "Vrais noms des blocs",
     "real-block-names.desc": "Renomme les blocs d'après le matériel dont ils s'inspirent : p. ex. Deez One Mod devient Boss DS-1 Mod.",
     "real-block-names.floc": "Navigateur de modèles et vue Edit",
+    "setlists.name": "Setlists",
+    "setlists.desc": "Huit setlists de 126 presets au lieu d'une, chacune avec son nom : choisissez-en une dans une liste depuis l'écran Home, ou par MIDI CC 32.",
+    "setlists.floc": "Écran Home : appuyez sur l'Upper Knob ; l'écran Save",
     "tap-command.name": "Commande Tap",
     "tap-command.alt1": "Tap sur FS2 : le taper règle le tempo et son anneau clignote au rythme ; le preset suivant a un effet à cet endroit",
     "tap-command.alt2": "Horloge MIDI : l'anneau Tap de FS1 passe au bleu et suit 75 BPM, puis 150, et redevient rouge quand l'horloge s'arrête",
@@ -2126,6 +2180,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 nomme ses modèles d'après le matériel dont ils s'inspirent, avec une variante (Deez One Mod, US Double Nrm). Avec Vrais noms des blocs, le navigateur de modèles et le titre de la vue Edit désignent chaque bloc par ce matériel : Boss DS-1 Mod, Twin Reverb Nrm. Les noms viennent de la mention « based on » de <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, en 16 caractères au plus.",
     "real-block-names.li1": "<strong>Ce qui garde son nom :</strong> les créations originales de Line 6, les blocs utilitaires et les titres déjà réels.",
     "real-block-names.li2": "<strong>Les presets</strong> gardent les mêmes ID de modèle : un preset est donc identique avec ou sans les vrais noms, et s'ouvre normalement sur le firmware d'origine.",
+    "setlists.p1": "Un HX Stomp d'origine a une setlist de 126 presets (1A–42C). Avec Setlists, il en a huit, soit 1 008 presets. Les footswitches, le défilement des presets et le Program Change MIDI restent dans la setlist en cours.",
+    "setlists.li1": "<strong>Choisir une setlist :</strong> sur l'écran Home, appuyez sur l'Upper Knob pour voir les huit setlists par leur nom. Tournez-le pour en choisir une et appuyez pour ouvrir ses presets ; appuyez encore pour revenir à Home.",
+    "setlists.li2": "<strong>Nommer une setlist :</strong> dans la liste, appuyez sur ACTION pour renommer la setlist en surbrillance (16 caractères au plus). Une setlist sans nom s'affiche Setlist 2, Setlist 3, etc.",
+    "setlists.li3": "<strong>Enregistrer dans une autre setlist :</strong> sur l'écran Save, appuyez sur l'Upper Knob pour passer d'une setlist à l'autre (1–8), et tournez-le pour choisir l'emplacement.",
+    "setlists.li4": "<strong>MIDI :</strong> CC 32 avec une valeur de 0–7 choisit la setlist 1–8 pour le prochain Program Change, qui charge son preset dans cette setlist. Un Program Change seul reste dans la setlist en cours.",
+    "setlists.li5": "<strong>HX Edit</strong> affiche la setlist en cours du HX Stomp : choisissez une setlist sur l'appareil, puis actualisez HX Edit. La setlist 1 est celle d'origine, son nom s'affiche donc aussi dans HX Edit.",
+    "setlists.li6": "<strong>L'activer</strong> crée les setlists 2–8, chacune avec 126 presets vides. Désactivé (par défaut), le HX Stomp a sa seule setlist d'origine et revient à la setlist 1 ; les autres setlists restent pour la prochaine activation.",
+    "setlists.li7": "<strong>Sur l'écran Home</strong>, la setlist en cours s'affiche comme une page portant son numéro, entre le numéro du preset et l'appareil photo du snapshot.",
+    "setlists.li8": "<strong>Par exemple,</strong> setlist 3, preset 11A : envoyez CC 32 avec la valeur 2, puis Program Change 30. Les presets se comptent à partir de 0, trois par banque : 1A vaut 0, 1B vaut 1, 2A vaut 3, donc 11A vaut (11 − 1) × 3 = 30. Utilisez le canal MIDI du HX Stomp.",
+    "setlists.where": "Global Settings &gt; Setlists (désactivé par défaut) ; le HX Stomp retient la setlist en cours",
     "tap-command.p1": "Sur un HX Stomp d'origine, le tap tempo est une fonction globale de footswitch : le TAP/TUNER de FS3, ou FS4/FS5 réglés sur TAP, dans tous les presets. HXtra ajoute une commande <strong>Tap</strong> au Command Center, qui est enregistré avec chaque preset : un footswitch ne tape le tempo que dans les presets où vous l'avez mise.",
     "tap-command.li1": "<strong>Mise en place :</strong> le footswitch doit être un footswitch Stomp : utilisez donc le mode de footswitch Stomp, où FS1 et FS2 le sont toujours ; pour FS3, FS4 ou FS5, réglez sa fonction sur Stomp dans Global Settings &gt; Footswitches. Ensuite, dans le preset, ouvrez Menu &gt; Command Center, sélectionnez l'emplacement du footswitch et tournez Command jusqu'à <strong>Tap</strong> (après Hotkey). Enregistrez le preset pour la garder.",
     "tap-command.li2": "<strong>Un appui</strong> tape le tempo exactement comme le footswitch TAP. Le maintenir enfoncé ne tape pas le tempo.",
@@ -2288,6 +2352,9 @@ var LANGS = {
     "real-block-names.name": "Echte Blocknamen",
     "real-block-names.desc": "Benennt Blöcke nach dem Gerät um, auf dem sie basieren: z. B. wird aus Deez One Mod Boss DS-1 Mod.",
     "real-block-names.floc": "Modell-Browser und Edit-Ansicht",
+    "setlists.name": "Setlists",
+    "setlists.desc": "Acht Setlists mit je 126 Presets statt einer, jede mit eigenem Namen: Wähle eine aus einer Liste im Home-Bildschirm oder per MIDI CC 32.",
+    "setlists.floc": "Home-Bildschirm: Upper Knob drücken; der Save-Bildschirm",
     "tap-command.name": "Tap-Befehl",
     "tap-command.alt1": "Tap auf FS2: Antippen setzt das Tempo, und sein Ring blinkt im Takt; das nächste Preset hat dort einen Effekt",
     "tap-command.alt2": "MIDI-Clock: Der Tap-Ring auf FS1 wird blau und folgt 75 BPM, dann 150, und wird wieder rot, wenn die Clock stoppt",
@@ -2451,6 +2518,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 benennt seine Modelle nach dem Gerät, auf dem sie basieren, aber leicht verfremdet (Deez One Mod, US Double Nrm). Mit „Echte Blocknamen“ benennen der Modell-Browser und der Titel der Edit-Ansicht jeden Block stattdessen nach diesem Gerät: Boss DS-1 Mod, Twin Reverb Nrm. Die Namen stammen aus dem „based on“ von <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, höchstens 16 Zeichen lang.",
     "real-block-names.li1": "<strong>Was seinen Namen behält:</strong> Line-6-Originale, Utility-Blöcke und Titel, die schon echt sind.",
     "real-block-names.li2": "<strong>Presets</strong> behalten dieselben Modell-IDs, ein Preset ist also mit oder ohne echte Namen dasselbe und öffnet sich wie gewohnt mit Original-Firmware.",
+    "setlists.p1": "Ein originaler HX Stomp hat eine Setlist mit 126 Presets (1A–42C). Mit Setlists hat er acht, insgesamt 1.008 Presets. Fußschalter, Preset-Scrollen und MIDI Program Change bleiben in der aktuellen Setlist.",
+    "setlists.li1": "<strong>Setlist wählen:</strong> Drücke im Home-Bildschirm den Upper Knob, um die acht Setlists mit Namen zu sehen. Drehe ihn, um eine zu wählen, und drücke, um ihre Presets zu öffnen; erneutes Drücken führt zurück zu Home.",
+    "setlists.li2": "<strong>Setlist benennen:</strong> Drücke in der Liste ACTION, um die markierte Setlist umzubenennen (bis zu 16 Zeichen). Eine Setlist ohne Namen heißt Setlist 2, Setlist 3 usw.",
+    "setlists.li3": "<strong>In eine andere Setlist speichern:</strong> Drücke im Save-Bildschirm den Upper Knob, um durch die Setlists 1–8 zu schalten, und drehe ihn, um den Platz zu wählen.",
+    "setlists.li4": "<strong>MIDI:</strong> CC 32 mit einem Wert von 0–7 wählt Setlist 1–8 für den nächsten Program Change, der sein Preset dann dort lädt. Ein Program Change allein bleibt in der aktuellen Setlist.",
+    "setlists.li5": "<strong>HX Edit</strong> zeigt die aktuelle Setlist des HX Stomp: Wähle am Gerät eine Setlist und aktualisiere dann HX Edit. Setlist 1 ist die originale, daher zeigt HX Edit auch ihren Namen.",
+    "setlists.li6": "<strong>Beim Einschalten</strong> werden die Setlists 2–8 angelegt, jede mit 126 leeren Presets. Aus (Standard) hat der HX Stomp seine eine Werks-Setlist und kehrt zu Setlist 1 zurück; die anderen Setlists bleiben für das nächste Einschalten erhalten.",
+    "setlists.li7": "<strong>Auf dem Home-Bildschirm</strong> erscheint die aktuelle Setlist als Blatt mit ihrer Nummer, zwischen der Preset-Nummer und der Snapshot-Kamera.",
+    "setlists.li8": "<strong>Zum Beispiel</strong> Setlist 3, Preset 11A: CC 32 mit dem Wert 2 senden, dann Program Change 30. Presets zählen ab 0, drei pro Bank: 1A ist 0, 1B ist 1, 2A ist 3, also ist 11A (11 − 1) × 3 = 30. Den MIDI-Kanal des HX Stomp verwenden.",
+    "setlists.where": "Global Settings &gt; Setlists (standardmäßig aus); der HX Stomp merkt sich die aktuelle Setlist",
     "tap-command.p1": "Auf einem originalen HX Stomp ist Tap Tempo eine globale Fußschalter-Funktion: TAP/TUNER auf FS3 oder FS4/FS5 auf TAP gestellt, in jedem Preset. HXtra fügt dem Command Center einen <strong>Tap</strong>-Befehl hinzu, und das Command Center wird mit jedem Preset gespeichert: Ein Fußschalter tappt das Tempo also nur in den Presets, in die du ihn legst.",
     "tap-command.li1": "<strong>Einrichten:</strong> Der Fußschalter muss ein Stomp-Schalter sein, also nutze den Fußschaltermodus Stomp, in dem FS1 und FS2 es immer sind; für FS3, FS4 oder FS5 stellst du seine Funktion in Global Settings &gt; Footswitches auf Stomp. Dann öffnest du im Preset Menu &gt; Command Center, wählst den Platz des Fußschalters und drehst Command auf <strong>Tap</strong> (nach Hotkey). Speichere das Preset, um ihn zu behalten.",
     "tap-command.li2": "<strong>Ein Druck</strong> tappt das Tempo genau wie der TAP-Fußschalter. Gedrückt halten tappt nicht.",
@@ -2613,6 +2690,9 @@ var LANGS = {
     "real-block-names.name": "Nomi reali dei blocchi",
     "real-block-names.desc": "Rinomina i blocchi con il nome dell'apparecchio a cui si ispirano: ad es. Deez One Mod diventa Boss DS-1 Mod.",
     "real-block-names.floc": "Browser dei modelli e vista Edit",
+    "setlists.name": "Setlists",
+    "setlists.desc": "Otto setlist da 126 preset invece di una, ognuna con il suo nome: scegline una da un elenco nella schermata Home, o con MIDI CC 32.",
+    "setlists.floc": "Schermata Home: premi l'Upper Knob; la schermata Save",
     "tap-command.name": "Comando Tap",
     "tap-command.alt1": "Tap su FS2: toccarlo imposta il tempo e il suo anello lampeggia a tempo; il preset successivo ha lì un effetto",
     "tap-command.alt2": "Clock MIDI: l'anello Tap su FS1 diventa blu e segue 75 BPM, poi 150, e torna rosso quando il clock si ferma",
@@ -2776,6 +2856,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 chiama i suoi modelli come l'apparecchio a cui si ispirano, con una variazione (Deez One Mod, US Double Nrm). Con Nomi reali dei blocchi, il browser dei modelli e la vista Edit intitolano ogni blocco con il nome di quell'apparecchio: Boss DS-1 Mod, Twin Reverb Nrm. I nomi vengono dal \"based on\" di <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, al massimo 16 caratteri.",
     "real-block-names.li1": "<strong>Cosa mantiene il suo nome:</strong> gli originali Line 6, i blocchi di utilità e i titoli che sono già reali.",
     "real-block-names.li2": "<strong>I preset</strong> mantengono gli stessi ID modello, quindi un preset è identico con o senza nomi reali, e si apre sul firmware originale come al solito.",
+    "setlists.p1": "Un HX Stomp originale ha una setlist da 126 preset (1A–42C). Con Setlists ne ha otto, 1008 preset in tutto. I footswitch, lo scorrimento dei preset e il Program Change MIDI restano nella setlist corrente.",
+    "setlists.li1": "<strong>Scegliere una setlist:</strong> nella schermata Home, premi l'Upper Knob per vedere le otto setlist per nome. Ruotalo per sceglierne una e premilo per aprirne i preset; premilo di nuovo per tornare a Home.",
+    "setlists.li2": "<strong>Dare un nome a una setlist:</strong> nell'elenco, premi ACTION per rinominare la setlist evidenziata (fino a 16 caratteri). Una setlist senza nome appare come Setlist 2, Setlist 3 e così via.",
+    "setlists.li3": "<strong>Salvare in un'altra setlist:</strong> nella schermata Save, premi l'Upper Knob per scorrere le setlist 1–8 e ruotalo per scegliere la posizione.",
+    "setlists.li4": "<strong>MIDI:</strong> CC 32 con un valore da 0 a 7 sceglie la setlist 1–8 per il Program Change successivo, che carica il suo preset in quella setlist. Un Program Change da solo resta nella setlist corrente.",
+    "setlists.li5": "<strong>HX Edit</strong> mostra la setlist corrente dell'HX Stomp: scegli una setlist sull'unità, poi aggiorna HX Edit. La setlist 1 è quella originale, quindi il suo nome appare anche in HX Edit.",
+    "setlists.li6": "<strong>Attivandola</strong> si creano le setlist 2–8, ognuna con 126 preset vuoti. Disattivata (l'impostazione predefinita), l'HX Stomp ha la sua unica setlist di fabbrica e torna alla setlist 1; le altre setlist restano per quando la riattivi.",
+    "setlists.li7": "<strong>Nella schermata Home</strong> la setlist corrente compare come un foglio con il suo numero, tra il numero del preset e la fotocamera dello snapshot.",
+    "setlists.li8": "<strong>Per esempio,</strong> setlist 3, preset 11A: invia CC 32 con valore 2, poi Program Change 30. I preset si contano da 0, tre per banco: 1A è 0, 1B è 1, 2A è 3, quindi 11A è (11 − 1) × 3 = 30. Usa il canale MIDI dell'HX Stomp.",
+    "setlists.where": "Global Settings &gt; Setlists (disattivata per impostazione predefinita); l'HX Stomp ricorda la setlist corrente",
     "tap-command.p1": "Su un HX Stomp originale il tap tempo è una funzione globale dei footswitch: il TAP/TUNER di FS3, o FS4/FS5 impostati su TAP, in ogni preset. HXtra aggiunge un comando <strong>Tap</strong> al Command Center, che viene salvato con ogni preset, così un footswitch batte il tempo solo nei preset in cui lo metti.",
     "tap-command.li1": "<strong>Impostazione:</strong> il footswitch deve essere un interruttore Stomp, quindi usa la modalità footswitch Stomp, in cui FS1 e FS2 lo sono sempre; per FS3, FS4 o FS5 imposta la sua funzione su Stomp in Global Settings &gt; Footswitches. Poi, nel preset, apri Menu &gt; Command Center, seleziona lo slot del footswitch e gira Command fino a <strong>Tap</strong> (dopo Hotkey). Salva il preset per conservarlo.",
     "tap-command.li2": "<strong>Premerlo</strong> batte il tempo esattamente come il footswitch TAP. Tenerlo premuto non batte il tempo.",
@@ -2938,6 +3028,9 @@ var LANGS = {
     "real-block-names.name": "ブロックの実機名",
     "real-block-names.desc": "ブロックの名前を、元になった実機の名前に変えます。例：Deez One Mod は Boss DS-1 Mod になります。",
     "real-block-names.floc": "モデルブラウザと Edit 画面",
+    "setlists.name": "セットリスト",
+    "setlists.desc": "1 つではなく 126 プリセットのセットリストが 8 つ。それぞれに名前を付けられます。Home 画面のリストか MIDI CC 32 で選びます。",
+    "setlists.floc": "Home 画面：Upper Knob を押す／Save 画面",
     "tap-command.name": "Tap コマンド",
     "tap-command.alt1": "FS2 の Tap：タップでテンポが決まり、リングが拍に合わせて点滅。次のプリセットではそこはストンプです",
     "tap-command.alt2": "MIDI クロック：FS1 の Tap リングが青になり 75 BPM、続いて 150 に追従し、クロックが止まると赤に戻ります",
@@ -3101,6 +3194,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 はモデルに、元になった機材の名前をもじった名前を付けています（Deez One Mod、US Double Nrm）。ブロックの実機名をオンにすると、モデルブラウザと Edit 画面のタイトルで、各ブロックがその機材の名前（Boss DS-1 Mod、Twin Reverb Nrm）で表示されます。名前は <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a> の「based on」から取ったもので、最大 16 文字です。",
     "real-block-names.li1": "<strong>名前が変わらないもの：</strong>Line 6 オリジナルのモデル、ユーティリティ・ブロック、もともと実機名のタイトル。",
     "real-block-names.li2": "<strong>プリセット</strong>のモデル ID は変わらないので、実機名の有無にかかわらずプリセットは同じで、純正ファームウェアでも通常どおり開けます。",
+    "setlists.p1": "純正の HX Stomp のセットリストは 126 プリセット（1A–42C）の 1 つだけです。セットリスト機能では 8 つ、合計 1,008 プリセットになります。フットスイッチ、プリセットのスクロール、MIDI Program Change は現在のセットリスト内で動きます。",
+    "setlists.li1": "<strong>セットリストを選ぶ：</strong>Home 画面で Upper Knob を押すと、8 つのセットリストが名前で表示されます。回して選び、押すとそのプリセットが開きます。もう一度押すと Home に戻ります。",
+    "setlists.li2": "<strong>セットリストに名前を付ける：</strong>リストで ACTION を押すと、選択中のセットリストの名前を変更できます（16 文字まで）。名前のないものは Setlist 2、Setlist 3 のように表示されます。",
+    "setlists.li3": "<strong>別のセットリストに保存する：</strong>Save 画面で Upper Knob を押すとセットリスト 1–8 が順に切り替わり、回すと保存先のスロットを選べます。",
+    "setlists.li4": "<strong>MIDI：</strong>CC 32 の値 0–7 で、次の Program Change が使うセットリスト 1–8 を選びます。その Program Change がそのセットリストのプリセットを読み込みます。Program Change だけなら現在のセットリスト内に留まります。",
+    "setlists.li5": "<strong>HX Edit</strong> は HX Stomp の現在のセットリストを表示します。本体でセットリストを選んでから HX Edit を更新してください。セットリスト 1 は純正のものなので、その名前は HX Edit にも表示されます。",
+    "setlists.li6": "<strong>オンにすると</strong>、空のプリセット 126 個ずつのセットリスト 2–8 が作られます。オフ（初期設定）では HX Stomp は純正の 1 つのセットリストだけになり、セットリスト 1 に戻ります。他のセットリストは、再びオンにするときのために残ります。",
+    "setlists.li7": "<strong>Home 画面</strong>では、現在のセットリストが番号入りの紙のアイコンで、プリセット番号とスナップショットのカメラの間に表示されます。",
+    "setlists.li8": "<strong>例：</strong>セットリスト 3 のプリセット 11A なら、CC 32 を値 2 で送り、続けて Program Change 30 を送ります。プリセットは 0 から数え、1 バンクに 3 つです（1A が 0、1B が 1、2A が 3）。したがって 11A は (11 − 1) × 3 = 30 です。HX Stomp の MIDI チャンネルを使ってください。",
+    "setlists.where": "Global Settings &gt; Setlists（初期設定はオフ）；HX Stomp は現在のセットリストを記憶します",
     "tap-command.p1": "純正の HX Stomp では、タップテンポはフットスイッチのグローバル機能です：FS3 の TAP/TUNER、または TAP に設定した FS4/FS5 が、すべてのプリセットで使われます。HXtra は Command Center に <strong>Tap</strong> コマンドを追加します。Command Center はプリセットごとに保存されるので、フットスイッチは置いたプリセットでだけテンポをタップします。",
     "tap-command.li1": "<strong>設定方法：</strong>フットスイッチは Stomp スイッチである必要があります。Stomp フットスイッチ・モードを使ってください。このモードでは FS1 と FS2 は常に Stomp です。FS3、FS4、FS5 は Global Settings &gt; Footswitches で機能を Stomp にします。次にプリセットで Menu &gt; Command Center を開き、そのフットスイッチのスロットを選んで Command を <strong>Tap</strong>（Hotkey の次）に回します。残すにはプリセットを保存してください。",
     "tap-command.li2": "<strong>押すと</strong> TAP フットスイッチとまったく同じようにテンポをタップします。長押しではタップしません。",
@@ -3263,6 +3366,9 @@ var LANGS = {
     "real-block-names.name": "模块的真实名称",
     "real-block-names.desc": "将模块重命名为其原型设备的名称：例如 Deez One Mod 变为 Boss DS-1 Mod。",
     "real-block-names.floc": "模型浏览器和 Edit 界面",
+    "setlists.name": "多个 Setlist",
+    "setlists.desc": "8 个各含 126 个预设的 Setlist，而不是 1 个，每个都有自己的名称：在 Home 屏幕的列表中或用 MIDI CC 32 选择。",
+    "setlists.floc": "Home 屏幕：按下 Upper Knob；Save 屏幕",
     "tap-command.name": "Tap 命令",
     "tap-command.alt1": "FS2 上的 Tap：轻踩设定速度，光环随节拍闪烁；下一个预设在这里是效果开关",
     "tap-command.alt2": "MIDI 时钟：FS1 的 Tap 光环变蓝，跟随 75 BPM，然后 150，时钟停止后变回红色",
@@ -3426,6 +3532,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 以原型设备为模型命名时会稍作改动（Deez One Mod、US Double Nrm）。开启模块的真实名称后，模型浏览器和 Edit 界面会改用原型设备的名称作为模块标题：Boss DS-1 Mod、Twin Reverb Nrm。这些名称取自 <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a> 的“based on”，最多 16 个字符。",
     "real-block-names.li1": "<strong>保留原名的：</strong>Line 6 原创模型、工具类模块，以及本来就是真实名称的标题。",
     "real-block-names.li2": "<strong>预设</strong>的模型 ID 不变，因此无论是否使用真实名称，预设都完全相同，在原厂固件上也照常打开。",
+    "setlists.p1": "原厂 HX Stomp 只有 1 个含 126 个预设（1A–42C）的 Setlist。启用此功能后有 8 个，共 1,008 个预设。脚踏开关、预设滚动和 MIDI Program Change 都只在当前 Setlist 内切换。",
+    "setlists.li1": "<strong>选择 Setlist：</strong>在 Home 屏幕按下 Upper Knob，即可按名称查看 8 个 Setlist。旋转选择一个，按下打开其预设；再按一次返回 Home。",
+    "setlists.li2": "<strong>命名 Setlist：</strong>在列表中按 ACTION 可重命名高亮的 Setlist（最多 16 个字符）。未命名的显示为 Setlist 2、Setlist 3 等。",
+    "setlists.li3": "<strong>保存到其他 Setlist：</strong>在 Save 屏幕按下 Upper Knob 可在 Setlist 1–8 之间切换，旋转则选择位置。",
+    "setlists.li4": "<strong>MIDI：</strong>值为 0–7 的 CC 32 为下一个 Program Change 选择 Setlist 1–8，该 Program Change 随后在那里加载预设。单独的 Program Change 留在当前 Setlist 内。",
+    "setlists.li5": "<strong>HX Edit</strong> 显示 HX Stomp 的当前 Setlist：先在设备上选择 Setlist，再刷新 HX Edit。Setlist 1 是原厂的那个，所以它的名称也会显示在 HX Edit 中。",
+    "setlists.li6": "<strong>开启时</strong>会创建 Setlist 2–8，每个含 126 个空预设。关闭（默认）时，HX Stomp 只有原厂的一个 Setlist 并回到 Setlist 1；其他 Setlist 会保留，供再次开启时使用。",
+    "setlists.li7": "<strong>在 Home 屏幕上</strong>，当前 Setlist 显示为一张带编号的纸页图标，位于预设编号和快照的相机图标之间。",
+    "setlists.li8": "<strong>例如</strong>，Setlist 3 的预设 11A：先发送值为 2 的 CC 32，再发送 Program Change 30。预设从 0 开始计数，每个 Bank 三个：1A 是 0，1B 是 1，2A 是 3，所以 11A 是 (11 − 1) × 3 = 30。使用 HX Stomp 的 MIDI 通道。",
+    "setlists.where": "Global Settings &gt; Setlists（默认关闭）；HX Stomp 会记住当前 Setlist",
     "tap-command.p1": "在原厂 HX Stomp 上，拍速是脚踏开关的全局功能：FS3 的 TAP/TUNER，或设为 TAP 的 FS4/FS5，在每个预设中都一样。HXtra 在 Command Center 中加入 <strong>Tap</strong> 命令，而 Command Center 随每个预设保存，所以脚踏开关只在你放置它的预设中拍速度。",
     "tap-command.li1": "<strong>设置方法：</strong>脚踏开关必须是 Stomp 开关，所以请使用 Stomp 脚踏开关模式，此模式下 FS1 和 FS2 始终是；FS3、FS4 或 FS5 需在 Global Settings &gt; Footswitches 中把功能设为 Stomp。然后在预设中打开 Menu &gt; Command Center，选择该脚踏开关的槽位，把 Command 转到 <strong>Tap</strong>（在 Hotkey 之后）。保存预设即可保留。",
     "tap-command.li2": "<strong>按下它</strong>与 TAP 脚踏开关完全一样地拍速度。按住不会拍速度。",
@@ -3588,6 +3704,9 @@ var LANGS = {
     "real-block-names.name": "블록의 실제 이름",
     "real-block-names.desc": "블록 이름을 원본 장비 이름으로 바꿉니다. 예: Deez One Mod는 Boss DS-1 Mod가 됩니다.",
     "real-block-names.floc": "모델 브라우저와 Edit 화면",
+    "setlists.name": "셋리스트",
+    "setlists.desc": "126개 프리셋의 셋리스트가 1개가 아니라 8개이며, 각각 이름을 붙일 수 있습니다. Home 화면의 목록이나 MIDI CC 32로 고릅니다.",
+    "setlists.floc": "Home 화면: Upper Knob 누르기; Save 화면",
     "tap-command.name": "Tap 명령",
     "tap-command.alt1": "FS2의 Tap: 탭하면 템포가 정해지고 링이 박에 맞춰 깜박입니다. 다음 프리셋에서는 그 자리가 스톰프입니다",
     "tap-command.alt2": "MIDI 클럭: FS1의 Tap 링이 파랗게 바뀌어 75 BPM, 이어서 150을 따라가고, 클럭이 멈추면 다시 빨갛게 됩니다",
@@ -3751,6 +3870,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6는 원본 장비 이름을 살짝 비틀어 모델 이름을 짓습니다(Deez One Mod, US Double Nrm). 블록의 실제 이름을 켜면 모델 브라우저와 Edit 화면의 블록 제목이 원본 장비 이름으로 바뀝니다: Boss DS-1 Mod, Twin Reverb Nrm. 이름은 <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>의 \"based on\" 항목에서 가져오며, 최대 16자입니다.",
     "real-block-names.li1": "<strong>이름이 바뀌지 않는 것:</strong> Line 6 오리지널 모델, 유틸리티 블록, 이미 실제 이름인 제목.",
     "real-block-names.li2": "<strong>프리셋</strong>은 같은 모델 ID를 유지하므로 실제 이름을 쓰든 안 쓰든 똑같고, 순정 펌웨어에서도 평소처럼 열립니다.",
+    "setlists.p1": "순정 HX Stomp에는 126개 프리셋(1A–42C)의 셋리스트가 1개뿐입니다. 이 기능을 쓰면 8개, 모두 1,008개 프리셋이 됩니다. 풋스위치, 프리셋 스크롤, MIDI Program Change는 현재 셋리스트 안에서만 움직입니다.",
+    "setlists.li1": "<strong>셋리스트 고르기:</strong> Home 화면에서 Upper Knob을 누르면 8개 셋리스트가 이름으로 보입니다. 돌려서 하나를 고르고 누르면 그 프리셋이 열립니다. 다시 누르면 Home으로 돌아갑니다.",
+    "setlists.li2": "<strong>셋리스트 이름 짓기:</strong> 목록에서 ACTION을 누르면 선택된 셋리스트의 이름을 바꿉니다(최대 16자). 이름이 없으면 Setlist 2, Setlist 3처럼 표시됩니다.",
+    "setlists.li3": "<strong>다른 셋리스트에 저장:</strong> Save 화면에서 Upper Knob을 누르면 셋리스트 1–8을 차례로 고르고, 돌리면 저장할 슬롯을 고릅니다.",
+    "setlists.li4": "<strong>MIDI:</strong> 값 0–7의 CC 32는 다음 Program Change가 쓸 셋리스트 1–8을 고르고, 그 Program Change가 그 셋리스트의 프리셋을 불러옵니다. Program Change만 보내면 현재 셋리스트 안에 머뭅니다.",
+    "setlists.li5": "<strong>HX Edit</strong>은 HX Stomp의 현재 셋리스트를 보여 줍니다. 기기에서 셋리스트를 고른 뒤 HX Edit을 새로 고치세요. 셋리스트 1은 순정 셋리스트라 그 이름이 HX Edit에도 보입니다.",
+    "setlists.li6": "<strong>켜면</strong> 빈 프리셋 126개씩으로 셋리스트 2–8을 만듭니다. 꺼져 있으면(기본값) HX Stomp는 순정의 셋리스트 하나만 쓰고 셋리스트 1로 돌아갑니다. 다른 셋리스트는 다시 켤 때를 위해 남아 있습니다.",
+    "setlists.li7": "<strong>Home 화면</strong>에서는 현재 셋리스트가 번호가 적힌 종이 모양으로 프리셋 번호와 스냅샷 카메라 사이에 표시됩니다.",
+    "setlists.li8": "<strong>예를 들어</strong> 셋리스트 3의 프리셋 11A는 CC 32를 값 2로 보낸 뒤 Program Change 30을 보냅니다. 프리셋은 0부터, 뱅크당 세 개씩 셉니다: 1A는 0, 1B는 1, 2A는 3이므로 11A는 (11 − 1) × 3 = 30입니다. HX Stomp의 MIDI 채널을 쓰세요.",
+    "setlists.where": "Global Settings &gt; Setlists(기본값 꺼짐); HX Stomp가 현재 셋리스트를 기억합니다",
     "tap-command.p1": "순정 HX Stomp에서 탭 템포는 풋스위치의 전역 기능입니다: FS3의 TAP/TUNER, 또는 TAP으로 설정한 FS4/FS5가 모든 프리셋에서 쓰입니다. HXtra는 Command Center에 <strong>Tap</strong> 명령을 추가합니다. Command Center는 프리셋마다 저장되므로, 풋스위치는 넣어 둔 프리셋에서만 템포를 탭합니다.",
     "tap-command.li1": "<strong>설정 방법:</strong> 풋스위치는 Stomp 스위치여야 하므로 Stomp 풋스위치 모드를 쓰세요. 이 모드에서 FS1과 FS2는 항상 그렇고, FS3, FS4, FS5는 Global Settings &gt; Footswitches에서 기능을 Stomp로 설정합니다. 그런 다음 프리셋에서 Menu &gt; Command Center를 열고 그 풋스위치의 슬롯을 선택한 뒤 Command를 <strong>Tap</strong>(Hotkey 다음)으로 돌립니다. 유지하려면 프리셋을 저장하세요.",
     "tap-command.li2": "<strong>누르면</strong> TAP 풋스위치와 똑같이 템포를 탭합니다. 길게 누르면 탭하지 않습니다.",
@@ -3913,6 +4042,9 @@ var LANGS = {
     "real-block-names.name": "Настоящие названия блоков",
     "real-block-names.desc": "Переименовывает блоки по названиям приборов, на которых они основаны: например, Deez One Mod становится Boss DS-1 Mod.",
     "real-block-names.floc": "Браузер моделей и окно Edit",
+    "setlists.name": "Сетлисты",
+    "setlists.desc": "Восемь сетлистов по 126 пресетов вместо одного, у каждого своё название: выбирайте из списка на экране Home или через MIDI CC 32.",
+    "setlists.floc": "Экран Home: нажатие Upper Knob; экран Save",
     "tap-command.name": "Команда Tap",
     "tap-command.alt1": "Tap на FS2: нажатия задают темп, и его кольцо мигает в такт; в следующем пресете там эффект",
     "tap-command.alt2": "MIDI-клок: кольцо Tap на FS1 становится синим и следует за 75 BPM, затем 150, и снова красное, когда клок останавливается",
@@ -4076,6 +4208,16 @@ var LANGS = {
     "real-block-names.p1": "Line 6 называет свои модели по приборам, на которых они основаны, но с изменениями (Deez One Mod, US Double Nrm). С функцией «Настоящие названия блоков» браузер моделей и заголовок окна Edit называют каждый блок по самому прибору: Boss DS-1 Mod, Twin Reverb Nrm. Названия взяты из поля «based on» на <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, не длиннее 16 символов.",
     "real-block-names.li1": "<strong>Что сохраняет название:</strong> оригинальные модели Line 6, служебные блоки и названия, которые уже настоящие.",
     "real-block-names.li2": "<strong>Пресеты</strong> хранят те же ID моделей, поэтому пресет одинаков с настоящими названиями и без них и, как обычно, открывается на стоковой прошивке.",
+    "setlists.p1": "У стокового HX Stomp один сетлист из 126 пресетов (1A–42C). С этой функцией их восемь, всего 1008 пресетов. Футсвитчи, прокрутка пресетов и MIDI Program Change остаются в пределах текущего сетлиста.",
+    "setlists.li1": "<strong>Выбор сетлиста:</strong> на экране Home нажмите Upper Knob, чтобы увидеть восемь сетлистов по названиям. Поверните, чтобы выбрать, и нажмите, чтобы открыть его пресеты; ещё одно нажатие возвращает на Home.",
+    "setlists.li2": "<strong>Название сетлиста:</strong> в списке нажмите ACTION, чтобы переименовать выделенный сетлист (до 16 символов). Сетлист без названия показывается как Setlist 2, Setlist 3 и т. д.",
+    "setlists.li3": "<strong>Сохранение в другой сетлист:</strong> на экране Save нажатия Upper Knob перебирают сетлисты 1–8, а поворот выбирает ячейку.",
+    "setlists.li4": "<strong>MIDI:</strong> CC 32 со значением 0–7 выбирает сетлист 1–8 для следующего Program Change, который затем загружает пресет оттуда. Program Change без него остаётся в текущем сетлисте.",
+    "setlists.li5": "<strong>HX Edit</strong> показывает текущий сетлист HX Stomp: выберите сетлист на устройстве, затем обновите HX Edit. Сетлист 1 — стоковый, поэтому его название видно и в HX Edit.",
+    "setlists.li6": "<strong>При включении</strong> создаются сетлисты 2–8, в каждом 126 пустых пресетов. Выключено (по умолчанию): у HX Stomp один заводской сетлист, и он возвращается к сетлисту 1; остальные сетлисты сохраняются до следующего включения.",
+    "setlists.li7": "<strong>На экране Home</strong> текущий сетлист показан листком со своим номером, между номером пресета и камерой снапшота.",
+    "setlists.li8": "<strong>Например,</strong> сетлист 3, пресет 11A: отправьте CC 32 со значением 2, затем Program Change 30. Пресеты считаются с 0, по три в банке: 1A — это 0, 1B — 1, 2A — 3, поэтому 11A — это (11 − 1) × 3 = 30. Используйте MIDI-канал HX Stomp.",
+    "setlists.where": "Global Settings &gt; Setlists (по умолчанию выключено); HX Stomp запоминает текущий сетлист",
     "tap-command.p1": "На стоковом HX Stomp тап-темп — глобальная функция футсвича: TAP/TUNER на FS3 или FS4/FS5, настроенные на TAP, во всех пресетах. HXtra добавляет в Command Center команду <strong>Tap</strong>, а Command Center сохраняется с каждым пресетом, поэтому футсвич задаёт темп только в тех пресетах, куда вы её поставили.",
     "tap-command.li1": "<strong>Настройка:</strong> футсвич должен быть переключателем Stomp, поэтому используйте режим футсвичей Stomp, в котором FS1 и FS2 — всегда; для FS3, FS4 или FS5 выберите функцию Stomp в Global Settings &gt; Footswitches. Затем в пресете откройте Menu &gt; Command Center, выберите слот футсвича и поверните Command до <strong>Tap</strong> (после Hotkey). Сохраните пресет, чтобы команда осталась.",
     "tap-command.li2": "<strong>Нажатие</strong> задаёт темп точно так же, как футсвич TAP. Удержание темп не задаёт.",
