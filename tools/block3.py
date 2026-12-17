@@ -41,13 +41,13 @@ FEATURES = (('HX_CLICK', 'patch_click'), ('HX_FX_GATE', 'patch_gate'), ('HX_GR',
 # feature's LDR blocks add (measured; tests/test_block3.py's firmware tests build them)
 ENTRY2_MAX = 0x80000
 ENTRY2_BASE = {3: 512260, 2: 512188, 1: 512164, 0: 490648}
-ENTRY2 = {'HX_CLICK': 908, 'HX_FX_GATE': 980, 'HX_GR': 3300, 'HX_USB_MONITOR': 1344, 'HX_GATE_SC': 1068, 'HX_MIDI_BLOCK': 236,
+ENTRY2 = {'HX_CLICK': 908, 'HX_FX_GATE': 980, 'HX_GR': 3300, 'HX_USB_MONITOR': 1344, 'HX_GATE_SC': 1932, 'HX_MIDI_BLOCK': 236,
           'HX_PHONES_BLOCK': 2236, 'HX_HOLD_SUSTAIN': 9772, 'HX_DI_BLEND': 1292}
 ENTRY2_SHARED = 256         # what USB monitoring leaves out beside the Phones block: the registry rows its wrappers take (the Level
 #                             gain's, USB out's: 44 bytes each) and CTRL_80's 28 instructions (168) of its code's LDR block
-# A feature whose code is smaller beside another's: {switch: the other's}. The Phones block's Level gain control function takes USB
-# monitoring's mode too, so USB monitoring leaves out its own (usb_monitor.asm's CTRL_80; tools/patch_usbmon.py).
-BESIDE = {'HX_USB_MONITOR': 'HX_PHONES_BLOCK'}
+# Features whose code changes beside another: USB monitoring shares the Phones block's control; the FX gate adds its Input SC.
+BESIDE = {'HX_USB_MONITOR': 'HX_PHONES_BLOCK', 'HX_FX_GATE': 'HX_GATE_SC'}
+ENTRY2_FX_SC = 144          # extra FX gate code only when both HX_FX_GATE and HX_GATE_SC are enabled
 # Stock process code that no stock graph runs, of UNUSED_SHARC_PRIMS' 0x100 and of 0x105 and 0x104 back to back: nothing branches
 # into it or points at it but their registry rows (docs/research/sharc/registry.md). {switch: (PM address, instructions there,
 # their SHA-256 in the stock file)}: the feature's code section at that address goes there, not in the room.
@@ -141,8 +141,10 @@ def fits(slots, flags):
 
 def entry2(slots, flags):
     """Entry 2's bytes in the build with `slots` NAM slots and the DSP features flags on."""
-    shared = ENTRY2_SHARED * ({'HX_USB_MONITOR', 'HX_PHONES_BLOCK'} <= set(flags))
-    return ENTRY2_BASE[slots] + sum(ENTRY2[f] for f in flags) - shared
+    flags = set(flags)
+    shared = ENTRY2_SHARED * ({'HX_USB_MONITOR', 'HX_PHONES_BLOCK'} <= flags)
+    extra = ENTRY2_FX_SC * ({'HX_FX_GATE', 'HX_GATE_SC'} <= flags)
+    return ENTRY2_BASE[slots] + sum(ENTRY2[f] for f in flags) - shared + extra
 
 
 def entry2_worst():

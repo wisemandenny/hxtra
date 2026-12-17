@@ -10,7 +10,11 @@
 .equ ORIG_CTRL_2618, 0x60f99a           // and its stock control function (compiled C, VISA code in DDR2)
 .equ GATE_PID, 100                      // Gate (0 or 1), Threshold (dB), Decay (s): past the reader's own pid 1
 .equ N_INST,  8                         // readers tracked: four stereo blocks
+// #if SC
+.equ ENT,     8                         // state, on, threshold, decay, envelope, gain, Input SC, last capture
+// #else
 .equ ENT,     6                         // an entry: state, on, threshold (linear), decay coefficient, envelope, gain
+// #endif
 .equ BLOCK,   16                        // samples a call
 .equ ONE,     0x3F800000
 .equ REL,     0x3F7FBBE7                // the envelope's fall a sample: 20 ms at 48 kHz
@@ -24,8 +28,13 @@
 .section dm GATE_DM_BASE
 G_I0:     .space 1
 G_I2:     .space 1
+// #if SC
+G_SAVE:   .space 15
+G_TAB:    .space 64                     // N_INST entries of ENT words
+// #else
 G_SAVE:   .space 13
 G_TAB:    .space 48                     // N_INST entries of ENT words
+// #endif
 
 .section pm GATE_PM_BASE
 ENTRY_2618:
@@ -47,7 +56,14 @@ ENTRY_2618:
     DM(G_SAVE + 10) = R9;
     DM(G_SAVE + 11) = I4;
     DM(G_SAVE + 12) = L4;
+// #if SC
+    DM(G_SAVE + 13) = I5;
+    DM(G_SAVE + 14) = L5;
+// #endif
     L4 = 0;
+// #if SC
+    L5 = 0;
+// #endif
     R0 = DM(G_I0);                      // this reader's entry
     I4 = G_TAB;
     R2 = N_INST;
@@ -71,9 +87,28 @@ g_have:
     R7 = REL;
     R8 = ONE;
     R9 = ATT;
+// #if SC
+    I5 = DM(G_I2);                      // detector defaults to the returned audio
+    R1 = DM(6, I4);                     // per-reader Input SC or global Force Input
+    R0 = DM(G_SC_FORCE);
+    R1 = R1 OR R0;
+    R1 = PASS R1;
+    IF EQ JUMP g_key;
+    R1 = DM(G_SC_SEQ);
+    R0 = DM(7, I4);
+    COMP(R1, R0);
+    IF EQ JUMP g_key;                   // no new complete Input capture
+    DM(7, I4) = R1;
+    I5 = G_SC_CAP;
+g_key:
+// #endif
     I4 = DM(G_I2);
     LCNTR = BLOCK, DO g_l UNTIL LCE;
+// #if SC
+      F0 = DM(I5, 1);
+// #else
       F0 = DM(0, I4);
+// #endif
       F1 = ABS F0;
       F5 = F5 * F7;
       F5 = MAX(F5, F1);
@@ -102,6 +137,10 @@ g_out:
     R9 = DM(G_SAVE + 10);
     I4 = DM(G_SAVE + 11);
     L4 = DM(G_SAVE + 12);
+// #if SC
+    I5 = DM(G_SAVE + 13);
+    L5 = DM(G_SAVE + 14);
+// #endif
     MODE1 = DM(G_SAVE + 0);
     NOP;
     RTS;
@@ -111,7 +150,11 @@ CTRL_2618:                              // (pid R4, the value at R8, the reader'
     R1 = GATE_PID;
     COMP(R2, R1);
     IF LT JUMP ORIG_CTRL_2618;
+// #if SC
+    R1 = GATE_PID + 3;
+// #else
     R1 = GATE_PID + 2;
+// #endif
     COMP(R2, R1);
     IF GT JUMP ORIG_CTRL_2618;
     I4 = R8;
@@ -137,6 +180,11 @@ gc_2:
     R1 = 0;
     DM(1, I4) = R1;
     DM(4, I4) = R1;
+// #if SC
+    DM(6, I4) = R1;
+    R1 = DM(G_SC_SEQ);
+    DM(7, I4) = R1;
+// #endif
     R1 = ONE;
     DM(2, I4) = R1;
     DM(5, I4) = R1;
@@ -172,6 +220,14 @@ gc_thr:
     DM(2, I4) = F2;
     JUMP gc_ret;
 gc_dec:
+// #if SC
+    R2 = GATE_PID + 2;
+    COMP(R4, R2);
+    IF EQ JUMP gc_decay;
+    DM(6, I4) = R1;                     // Input SC: 0 or 1
+    JUMP gc_ret;
+gc_decay:
+// #endif
     F12 = RECIPS F1;                    // Decay in s -> 1 - K60 / Decay
     R0 = 0x40000000;
     F2 = F1 * F12;

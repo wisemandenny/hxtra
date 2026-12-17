@@ -291,13 +291,14 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 
 <a href="https://wisemandenny.github.io/hxtra/web/features.html#fx-loop-gate"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
-### <img src="docs/assets/icons/gate-sidechain.svg" width="28" height="28" align="top" alt=""> Noise Gate Input Sidechain
+### <img src="docs/assets/icons/gate-sidechain.svg" width="28" height="28" align="top" alt=""> Gate Input Sidechain
 
-*Input Sidechain knob on the Noise Gate block*
+*Input Sidechain knob on Noise Gate, Hard Gate and Horizon Gate; also on FX Loop and Return when the FX Loop gate is enabled*
 
-- On, the Noise Gate opens and closes on your guitar as it comes in, so a gate after a high-gain drive follows the clean guitar.
-- Each Noise Gate block then counts 0.1% (mono) or 0.2% (stereo) more toward the DSP limit.
-- *Experimental:* tested with recorded signals, not yet with a played instrument, so it may need tuning. It works only with a cable in the HX Stomp's guitar input.
+- On, the gate follows your guitar as it comes in, so a gate after a high-gain drive follows the clean guitar.
+- **Global Settings > Ins/Outs > Input Sidechn** persists the selection: **Per Blk** uses each preset's knob; **Force In** keys eligible gates from the input without changing their saved knobs.
+- Noise Gate, Hard Gate and Horizon Gate each count 0.1% (mono) or 0.2% (stereo) more toward the DSP limit.
+- *Experimental:* the expanded gates and global setting need further device and audio verification. It works only with a cable in the guitar input.
 
 <a href="https://wisemandenny.github.io/hxtra/web/features.html#gate-sidechain"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
@@ -435,7 +436,8 @@ One person chose every feature and decided how each should look, feel and behave
 ### <img src="docs/assets/icons/faq-presets.svg" width="28" height="28" align="top" alt=""> Will this break my presets?
 - **No.** Presets made on stock firmware open in HXtra.
 - A preset saved with snapshots 4–6 still loads on stock firmware, as snapshots 1–3.
-- A preset that uses a block your build leaves out, such as the Metronome or a Noise Gate with Input Sidechain On, opens with no blocks on that build and on stock firmware. Don't save it there: it is still stored as it was, and opens again on a build with that feature.
+- A preset that uses a block your build leaves out, such as the Metronome, opens with no blocks on that build and on stock firmware. Don't save it there: it is still stored as it was, and opens again on a build with that feature.
+- Opening a preset saved with Input Sidechain On on stock firmware or a build without the feature has not been verified. Don't save it there.
 - A preset with more than 8 blocks opens with no blocks on stock firmware and on older HXtra releases, and a serial one plays as parallel there. HX Edit's exports and backups of these presets haven't been checked.
 - HX Edit opens, exports and imports HXtra presets, but its exports (`.hlx`) and backups (`.hxb`) hold snapshots 1–3 only.
 - HX Edit drops the Metronome block: its exports hold the block with no values, and importing one leaves that slot empty. Add the Metronome again after an import.
@@ -456,7 +458,7 @@ HXtra itself doesn't: it runs on the processor that drives the screen and footsw
 - **Hold Sustain**, while the block is in a preset
 - **DI Blend**, a little all the time, and a little more while the knob is not Off
 - **FX Loop Noise Gate**, on each FX Loop and Return block
-- **Noise Gate Input Sidechain**, on each Noise Gate block
+- **Gate Input Sidechain**, on each supported gate and FX Loop or Return
 - **USB & Send Routing**, to move path A's output, and to trim USB 3/4's playback on the Send jacks while USB In 3/4 Trim is not at 0 dB
 - **MIDI Block**, while the block is in a preset
 - **Phones Block**, while the block is in a preset, and on the phones' two gains and the Input blocks' outputs while Phones Monitor is HP Block, Dry or Input
@@ -513,7 +515,7 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
 - With HX Edit connected, snapshots 4–6 can chop any block that differs from snapshots 1–3, which sounds like a buzz on a reverb. Each time HX Edit reads the preset, the HX Stomp briefly switches to 1–3 and back. Quit HX Edit completely (closing its window isn't enough) before playing on snapshots 4–6.
-- A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
+- A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate, Hard Gate and Horizon Gate counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
 - After loading a preset that's over the DSP limit (it loads empty), Path A Out acts as Main L/R until you change Path A Out (turn it away and back).
 
 Found something else? [Open an issue](https://github.com/wisemandenny/hxtra/issues/new/choose).

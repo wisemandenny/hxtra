@@ -15,7 +15,7 @@ with two NAM slots, and Real Names off or on. tools/release.py attaches each uni
 workflow publishes it next to the page; m4asm reads it when HX_M4_CACHE names it. A feature with WEB_WITH rides on another's
 box: "dsp" "with" lists it for the page's worker, and the box's cost counts it. A feature on several switches (a tuple FLAG) has
 no place on the page of its own: the combinations with any of its switches build it, so their modules hold its code. "less"
-lists the boxes that take less together than their costs add up to (tools/block3.py BESIDE), and by how much: the page and its
+lists the boxes that differ together from their costs added up (tools/block3.py BESIDE), and by how much: the page and its
 worker take it off when all are ticked.
 Both passes run on --jobs processes at once (default: every core but two, jobs()), each build with its own work
 directory (build.py --work); the result is the same as with one.
@@ -98,8 +98,7 @@ def switch(feature):
 
 
 def box_less(unit=UNIT):
-    """[{"boxes": DSP boxes, "cost": words, "e2_cost": bytes}]: what each set of boxes, all ticked, takes less than their costs add up
-    to (tools/block3.py BESIDE)."""
+    """[{"boxes": DSP boxes, "cost": words, "e2_cost": bytes}]: savings when all boxes are ticked (negative for extra cost)."""
     box = {g: f for f in web_dsp(unit) for g in with_riders([f], unit)}
     out = []
     for f, g in block3.BESIDE.items():

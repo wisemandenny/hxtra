@@ -354,13 +354,14 @@ def test_the_feature_after_the_other_wrappers(monkeypatch, wrappers):
     before = firmware.stock()
     if 'HX_PHONES_BLOCK' in wrappers:
         before = patch_phones.add_phones(before, **quiet)[0]
-    if 'HX_GATE_SC' in wrappers:
-        before = patch_sidechain.patch_dsp(before, **quiet)
     if 'HX_USB_MONITOR' in wrappers:
         before = patch_usbmon.patch_dsp(before, **quiet)
+    if 'HX_GATE_SC' in wrappers:
+        before = patch_sidechain.patch_dsp(before, **quiet)
     rows = {rid: pd.registry_row(_e2(before), rid)[1] for rid in (pd.USB_OUT, pd.METER, pd.BUS, pd.GAIN)}
     out = 'HX_PHONES_BLOCK' in wrappers or 'HX_USB_MONITOR' in wrappers
-    assert (rows[pd.GAIN][4] != pd.GAIN_CTRL, rows[pd.USB_OUT][5] != pd.USB_OUT_PROC) == (out, out)
+    assert (rows[pd.GAIN][4] != pd.GAIN_CTRL, rows[pd.USB_OUT][5] != pd.USB_OUT_PROC) == (
+        out or 'HX_GATE_SC' in wrappers, out)
     assert (rows[pd.METER][5] != pd.METER_PROC) == ('HX_GATE_SC' in wrappers) and rows[pd.BUS][5] == pd.BUS_PROC
     new = pd.patch(before, **quiet)
     dm, pm = pd.dsp_place()

@@ -12,6 +12,9 @@
 .thumb
 .include "hxtra.inc"
 .include "usb_monitor.inc"         @ device-profile addresses and optional UM_PHONES
+.ifdef UM_LOCKED_GUARD
+.include "trim_guard.inc"
+.endif
 .equ TRIM_NAME, 4209                @ usbInGain0_1, USB Input Trim: a float the DSP's Level gains [99] and [105] take as it comes
 .equ TRIM_ID, 0x99                  @ its Global Setting, USB In 1/2 Trim (an I/O setting): GET_VALUE gives what the stock last sent
 .equ CODE_STEP, 1000                @ trim + CODE_STEP * (mode + 1): above any trim, as usb_monitor.asm splits it; with the Phones
@@ -29,7 +32,9 @@
 .set UM_CTX, 1
 .equ FLOAT, 3                       @ a setting's type: a float
 .equ IO_STORE, 0x2845e98c           @ the I/O settings' records from ID 0x96, 0x2c bytes: key +0, type +4, value +8
+.ifndef UM_LOCKED_GUARD
 .equ TRIM_RECORD, IO_STORE + 0x2c * (TRIM_ID - 0x96)
+.endif
 .equ STORE_LOCK, 0x2845ee88         @ the settings stores' mutex
 .equ MUTEX_LOCK, 0x28e24c01
 .equ MUTEX_UNLOCK, 0x28e24bb1
@@ -74,6 +79,15 @@ um_send_done:
     pop {r4-r8, pc}
 
 um_mode:                            @ (ctx, app): USB In 3/4 Trim, then the setting, to the DSP inside USB Input Trim
+.ifdef GATE_SEND
+    push {r0, r1, r2, lr}
+    bl um_mode_words
+    ldm sp, {r0, r1}
+    ldr r3, =GATE_SEND              @ gate carrier last, then a valid current trim (also on um_resend)
+    blx r3
+    pop {r0, r1, r2, pc}
+um_mode_words:
+.endif
     push {r4-r7, lr}
     sub sp, #20                     @ the value {type, value} at sp, the handle at sp + 8, the trim {type, value} at sp + 12
     ldr r4, [r0, #0xc]
@@ -166,6 +180,7 @@ um_t34_send:                        @ (ctx, instance, handle, s0 the trim in dB)
     add sp, #8
     pop {r3, pc}
 
+.ifndef UM_LOCKED_GUARD
 .thumb_func
 um_io_init_save:                    @ before the I/O store's init 0x28e20368: USB In 1/2 Trim's {type, value}, for um_io_init
     push {r4, lr}
@@ -215,6 +230,7 @@ um_io_init:                         @ after the I/O store's init 0x28e20368: USB
     ldr r3, =MUTEX_UNLOCK
     blx r3
     pop {r4, pc}
+.endif
 
 .thumb_func
 um_io_reset:                        @ after the Global Settings reset's I/O step 0x28e1fe98(ctx), which comes after its reset of the
@@ -319,6 +335,9 @@ um_setting:                         @ -> r0 the setting, 0..its max
 
 HXTRA_SETTING_GET
 
+.ifdef UM_LOCKED_GUARD
+TRIM_INIT_GUARD um_guard_save, um_guard_read, um_guard_saved
+.endif
 .ltorg
 um_sent:                            @ what um_send last sent for path A: its destination in byte 0, the mode in byte 1
     .word 0xffff

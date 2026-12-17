@@ -19,7 +19,8 @@ src/sharc/usb_monitor.asm takes as the gain of USB 3/4 into the Send jacks (with
 src/sharc/phones_block.asm hands code 30 on to usb_monitor.asm's). The I/O init copies the app's usbInGain0_1 into USB In 1/2
 Trim's record, and the app may hold the last word sent on it: on the HX Stomp, when the copy is a code word (above 500), USB In 1/2
 Trim gets back the value it held before the init, or 0 dB when that was a code word too. An HX Stomp XL build has Path A Out alone
-(XL_SETTINGS): the XL's I/O store addresses are not known, and no XL build of the trim has been checked."""
+(XL_SETTINGS): no XL build of USB In 3/4 Trim has been checked. When Input Sidechain is enabled, both profiles use the shared
+in-mutex init guard instead of the Stomp's older before/after guard; it preserves even an invalid prior record verbatim."""
 import types
 
 from features import Setting
@@ -66,11 +67,19 @@ def apply(p):
     phones = 'phones_block' in p.values     # built with it (p.mods is every feature): its mode rides in the same code word (phones_block.asm)
     trim = profile is STOMP                 # XL_SETTINGS leaves USB In 3/4 Trim out
     inc = monitor_inc(profile) + ('.equ UM_PHONES, 1\n' if phones else '@ no Phones block\n')
+    gate = p.modules.get('src/m4/gate_sidechain.s')
+    if gate:
+        from features import gate_sidechain
+        inc += f'.equ GATE_SEND, {gate["gate_send"] | 1:#x}\n'
+        inc += '.equ UM_LOCKED_GUARD, 1\n' + gate_sidechain.guard_inc(profile)
     m = p.module('src/m4/usb_monitor.s', inc={'usb_monitor.inc': inc})
+    if gate:
+        gate_sidechain.guard_hooks(p, profile, m, 'um_guard')
     p.chain_entry(profile.changed, CHANGED_STOCK, after=m['um_changed'])
     p.chain_entry(profile.page, PAGE_STOCK, after=m['um_page'])
     if trim:
-        p.chain_entry(IO_INIT, IO_INIT_STOCK, before=m['um_io_init_save'], after=m['um_io_init'])
+        if not gate:
+            p.chain_entry(IO_INIT, IO_INIT_STOCK, before=m['um_io_init_save'], after=m['um_io_init'])
         p.chain_bl(IO_RESET_CALL, IO_RESET, after=m['um_io_reset'])
     a = pm.Asm(p.next())
     a.movw_movt(12, hook.stock | 1)

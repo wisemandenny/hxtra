@@ -85,8 +85,10 @@ def test_the_pages_sums_are_block3_fits():
 def test_usb_monitoring_and_the_midi_box_take_less_together():
     """The MIDI box builds the Phones block, beside which USB monitoring leaves out its CTRL_80 (tools/block3.py BESIDE)."""
     import block3
-    assert m4cache.box_less() == [{"boxes": ["HX_MIDI_BLOCK", "HX_USB_MONITOR"], "cost": 42,
-                                   "e2_cost": block3.ENTRY2_SHARED}]
+    assert {"boxes": ["HX_MIDI_BLOCK", "HX_USB_MONITOR"], "cost": 42,
+            "e2_cost": block3.ENTRY2_SHARED} in m4cache.box_less()
+    assert {"boxes": ["HX_FX_GATE", "HX_GATE_SC"], "cost": -54,
+            "e2_cost": -block3.ENTRY2_FX_SC} in m4cache.box_less()
     both = m4cache.with_riders(["HX_MIDI_BLOCK", "HX_USB_MONITOR"])
     assert (m4cache.box_cost("HX_MIDI_BLOCK") + m4cache.box_cost("HX_USB_MONITOR") - 42
             == sum(block3.cost(f, both) for f in both))

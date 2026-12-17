@@ -65,11 +65,20 @@ def test_room_ends_at_an_even_instruction():
 
 def test_costs_are_whole_instruction_pairs():
     assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 291, 'HX_GR': 732, 'HX_USB_MONITOR': 375,
-                                                        'HX_GATE_SC': 249, 'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 570,
+                                                        'HX_GATE_SC': 456, 'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 570,
                                                         'HX_HOLD_SUSTAIN': 6441, 'HX_DI_BLEND': 306}
     for f in EVERY:
         n_dm, n_pm = block3.size(f)
         assert block3.cost(f) % 3 == 0 and block3.cost(f) >= n_dm + n_pm * 3 // 2
+
+
+def test_fx_sidechain_sizing_never_needs_placement(monkeypatch):
+    import patch_gate
+    monkeypatch.setattr(block3, 'place', lambda *args, **kwargs: pytest.fail('sizing must not place'))
+    assert patch_gate.dsp_size(False) == (63, 151)
+    assert patch_gate.dsp_size(True) == (81, 176)
+    assert block3.cost('HX_FX_GATE', ()) == 291
+    assert block3.cost('HX_FX_GATE', ('HX_GATE_SC',)) == 345
 
 
 @pytest.mark.parametrize('slots', block3.SLOTS)
@@ -112,7 +121,8 @@ def test_slots_unset_is_the_most_that_fit():
     assert block3.slots({}) == 3
     assert block3.slots(env_of(['HX_CLICK', 'HX_FX_GATE'])) == 3
     assert block3.slots(env_of(['HX_GR'])) == 2
-    assert block3.slots(env_of([f for f in EVERY if f not in ('HX_HOLD_SUSTAIN', 'HX_DI_BLEND')])) == 2
+    assert block3.slots(env_of([f for f in EVERY if f not in ('HX_HOLD_SUSTAIN', 'HX_DI_BLEND')])) == 1
+    assert block3.slots(env_of([f for f in EVERY if f not in ('HX_HOLD_SUSTAIN', 'HX_DI_BLEND', 'HX_FX_GATE')])) == 2
     assert block3.slots(env_of([f for f in EVERY if f != 'HX_HOLD_SUSTAIN'])) == 1     # DI Blend's 306 words more than 2 slots leave
     assert block3.slots(env_of(['HX_HOLD_SUSTAIN'])) == 1
     assert block3.slots(env_of(['HX_HOLD_SUSTAIN', 'HX_GR'])) == 0
@@ -144,7 +154,7 @@ def test_usb_monitoring_beside_the_phones_block_leaves_out_ctrl_80():
     """The Phones block's Level gain control function takes USB monitoring's mode, so usb_monitor.asm's CTRL_80 (28 instructions)
     is never installed beside it: not placed, not counted. Its CTRL_T34 stays: the Phones block's CTRL_80 jumps there for K 30."""
     usb, phones = 'HX_USB_MONITOR', 'HX_PHONES_BLOCK'
-    assert block3.BESIDE == {usb: phones}
+    assert block3.BESIDE[usb] == phones
     assert block3.size(usb) == (82, 194) and block3.size(usb, True) == (82, 166)
     assert block3.cost(usb) == 375 and block3.cost(usb, [usb, phones]) == block3.cost(usb, [phones]) == 333
     assert block3.cost(usb, [usb, 'HX_MIDI_BLOCK']) == 375 and block3.cost(phones, [usb, phones]) == block3.cost(phones)
@@ -180,8 +190,8 @@ SLOTS_BUILT_MD5 = {
     'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': '0d77fe9314a967b7631bf6361f2eae2b',
     'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': 'a0a306893fdde525e8c63a59ec7cd092',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
     'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': '946f6eac39756805b04ecb236de61196',               # no add-model before patch_comp: its strings grow at the tail
-    'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '6feb58d70054bddf0ef0cea7a5bca973',
-    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': 'f896146e6ed3c04d8dfdb953b7b689cc',      # patch_sidechain.py's strings, after patch_gate.py's
+    'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '87708e9964c1b236242c6b99f878580e',
+    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': 'bc1c4bce2853956966648581c85ff116',      # patch_sidechain.py's strings, after patch_gate.py's
 }
 
 
@@ -226,8 +236,9 @@ def test_slots_build(tmp_path, flags):
 
 # ---- Entry 2: the bytes the DSP features add to the boot stream, against its 512 KiB partition
 
-ENTRY2_LEFT = 28            # the worst case's room: a change that takes some of it changes this on purpose
-WORST = (1, ['HX_FX_GATE', 'HX_USB_MONITOR', 'HX_HOLD_SUSTAIN'])
+ENTRY2_LEFT = 8             # the worst case's room: a change that takes some of it changes this on purpose
+WORST = (1, ['HX_CLICK', 'HX_FX_GATE', 'HX_GR', 'HX_USB_MONITOR', 'HX_GATE_SC',
+             'HX_MIDI_BLOCK', 'HX_PHONES_BLOCK', 'HX_DI_BLEND'])
 
 
 def test_entry2_has_every_features_bytes():
@@ -239,6 +250,15 @@ def test_entry2_counts_what_usb_monitoring_leaves_out_beside_the_phones_block():
     both = ['HX_USB_MONITOR', 'HX_PHONES_BLOCK']
     assert block3.entry2(2, both) == (block3.entry2(2, both[:1]) + block3.entry2(2, both[1:]) - block3.ENTRY2_BASE[2]
                                       - block3.ENTRY2_SHARED)
+
+
+def test_entry2_counts_fx_sidechain_only_with_both_flags():
+    fx, sc = 'HX_FX_GATE', 'HX_GATE_SC'
+    base = block3.ENTRY2_BASE[2]
+    assert block3.entry2(2, []) == base
+    assert block3.entry2(2, [fx]) == base + block3.ENTRY2[fx]
+    assert block3.entry2(2, [sc]) == base + block3.ENTRY2[sc]
+    assert block3.entry2(2, [fx, sc]) == base + block3.ENTRY2[fx] + block3.ENTRY2[sc] + block3.ENTRY2_FX_SC
 
 
 def test_every_selection_that_fits_fits_entry2():
@@ -262,10 +282,9 @@ def test_resource_limits_states_entry2s_room():
     assert f'{nam:,} B' in row, f'the Entry 2 row of docs/resource-limits.md should give 3 NAM slots alone {nam:,} B'
 
 
-# each feature alone (with no NAM, the quickest build: its bytes are the same beside any slot count), every feature but DI Blend
-# beside 2 slots, every one beside 1, and the worst case
+# Each feature alone, a large selection beside 2 slots, every feature but Hold Sustain beside 1, and the worst case.
 ENTRY2_BUILDS = ([f'HX_NAM_SLOTS=0 {f}' for f in EVERY]
-                 + [f'HX_NAM_SLOTS=2 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_DI_BLEND"))}']
+                 + [f'HX_NAM_SLOTS=2 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_DI_BLEND", "HX_FX_GATE"))}']
                  + [f'HX_NAM_SLOTS=1 {" ".join(f for f in EVERY if f != "HX_HOLD_SUSTAIN")}']
                  + [f'HX_NAM_SLOTS={WORST[0]} {" ".join(WORST[1])}'])
 

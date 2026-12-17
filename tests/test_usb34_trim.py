@@ -882,8 +882,8 @@ def test_a_build_s_level_gain_reads_k_30_through_its_registry_row(every_dsp_feat
     """The row as the build's boot stream leaves it (its last write) names the Level gain's control wrapper the build installs:
     usb_monitor.asm's CTRL_80, or with the Phones block phones_block.asm's (beside its process wrapper). A K 30 word called through
     that pointer in the built Entry 2 sets T_TGT with the stock powf and reaches no stock control function, nor does a word in
-    no field, while a plain trim and a mode word go on as the trim. A later feature that wraps 0x80's control function fails
-    here unless it reads K 30 the same way."""
+    no field, while a plain trim and a mode word go on as the trim. The sidechain carrier must reach its own wrapper without
+    changing the gain, even through DI Blend."""
     import visa_dis
     path, env = every_dsp_feature
     built = visa_dis.load(str(path))
@@ -895,9 +895,12 @@ def test_a_build_s_level_gain_reads_k_30_through_its_registry_row(every_dsp_feat
     assert ph is None or pp.usb_syms(env)['CTRL_T34'] == syms['CTRL_T34'], 'phones_block.asm jumps to the CTRL_T34 the build has'
     assert row[0] == pu.GAIN
     level = [ph['CTRL_80'], ph['ENTRY_80']] if ph else [syms['CTRL_80'], pu.GAIN_PROC]
+    scsecs, sc = sasm.assemble(psc.dsp_asm(*block3.place(psc.FLAG, env), next_ctrl=level[0]), 'gate_sidechain.asm')
+    for sec in (s for s in scsecs if s.kind == 'pm'):
+        assert [built.pm.get(sec.addr + i) for i in range(len(sec.words))] == sec.words, 'sidechain chained as the build has it'
+    level[0] = sc['CTRL_80_SC']
     if env.get(pd.FLAG):
         # DI Blend's control function is outermost and hands everything outside its band on to the wrapper above
-        sc = sasm.assemble(psc.dsp_asm(*block3.place(psc.FLAG, env)), 'gate_sidechain.asm')[1]
         dsecs, di = sasm.assemble(pd.dsp_asm(*block3.place(pd.FLAG, env), (ph or syms)['ENTRY_2AAC'], sc['ENTRY_2390'], None,
                                              level[0], pd.mode_word(env)), 'di_blend.asm')
         for sec in (s for s in dsecs if s.kind == 'pm'):
@@ -913,6 +916,11 @@ def test_a_build_s_level_gain_reads_k_30_through_its_registry_row(every_dsp_feat
         s.wr(VALUE, value)
         stock_c_call(s, row[4], 1, VALUE, 0x6000)
     assert seen == [(1, VALUE, f2u(-12.5)), (1, VALUE, f2u(-6.0))], 'the K 30 word and no field\'s stopped, the trims went on'
+    for value, expected in ((26000.0, 1), (25000.0, 0)):
+        s.wr(VALUE, f2u(value))
+        stock_c_call(s, row[4], 1, VALUE, 0x6000)
+        assert s.rd(sc['SC_FORCE']) == expected
+    assert len(seen) == 2, 'sidechain carriers did not reach stock gain control'
     assert s.rd(syms['USB_MODE']) == 1 and (ph is None or s.rd(ph['PH_MODE']) == 1)
     want = stock_c_call(s, POWF, f2u(10.0), f2u(f32(decode(word(-20.0))[1] * u2f(0x3D4CCCCD))))
     assert s.rd(syms['T_TGT']) == f2u(f32(u2f(want) - 1.0)) != 0

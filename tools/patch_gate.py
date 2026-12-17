@@ -7,6 +7,7 @@ Each model in MODELS gets the knobs Gate (Off by default), Threshold and Decay a
 its return reader (primitive 0x2618) brings in, before the block's Return level and Mix; the dry signal and the Send are not gated.
 Stereo models gate each side on its own. A new member in a block's composite gets no knob writes unless it is bound, and binding one
 stops the block (docs/research/sharc/cores/gates.md), so the gate is a wrapper around the reader the blocks already have:
+With HX_GATE_SC also enabled, Input Sidechain selects the shared Input capture as the detector key, with the return as fallback.
   Entry 2: fx_gate.asm in Block 3 where tools/block3.py places it (dsp_place), and primitive 0x2618's process and control
            functions entering it.
   Entry 4: each model's blob gets one input node per knob, a root default for each, and writers handing them to each of its
@@ -18,6 +19,7 @@ and before tools/patch_comp.py.
 """
 import argparse
 import os
+import re
 import struct
 
 import block3
@@ -46,14 +48,32 @@ def nw(pm):
     return nam_multi.NW3 + (pm - nam_multi.NW3) * 3 // 2
 
 
-def dsp_asm(dm, pm):
+def _dsp_source(dm, pm, sidechain, sc_symbols=None):
+    source = open(ASM).read()
+    pattern = r'// #if SC\n(.*?)(?:// #else\n(.*?))?// #endif\n'
+    source = re.sub(pattern, lambda m: m[1] if sidechain else (m[2] or ''), source, flags=re.DOTALL)
+    assert '// #if SC' not in source and '// #else' not in source and '// #endif' not in source
+    source = source.replace('GATE_DM_BASE', f'{dm:#x}').replace('GATE_PM_BASE', f'{pm:#x}')
+    return re.sub(r'\bG_SC_([A-Z_]+)\b',
+                  lambda m: f"{sc_symbols['SC_' + m[1]] if sc_symbols is not None else 0:#x}", source)
+
+
+def dsp_asm(dm, pm, sidechain=None):
     """fx_gate.asm with its data at dm and its code at pm."""
-    return open(ASM).read().replace('GATE_DM_BASE', f'{dm:#x}').replace('GATE_PM_BASE', f'{pm:#x}')
+    if sidechain is None:
+        sidechain = bool(os.environ.get('HX_GATE_SC'))
+    syms = None
+    if sidechain:
+        import patch_sidechain as sc
+        env = dict(os.environ, HX_FX_GATE='1', HX_GATE_SC='1')
+        sc_dm, sc_pm = block3.place(sc.FLAG, env)
+        _, syms = pa.sasm.assemble(sc.dsp_asm(sc_dm, sc_pm), 'gate_sidechain.asm')
+    return _dsp_source(dm, pm, sidechain, syms)
 
 
-def dsp_size():
-    """(data words, instructions) of fx_gate.asm."""
-    secs, _ = pa.sasm.assemble(dsp_asm(nam_multi.B3, nam_multi.NW3), 'fx_gate.asm')
+def dsp_size(sidechain=False):
+    """(data words, instructions), without resolving placement during Block 3 sizing."""
+    secs, _ = pa.sasm.assemble(_dsp_source(nam_multi.B3, nam_multi.NW3, sidechain), 'fx_gate.asm')
     return tuple(sum(len(s.words) for s in secs if s.kind == k) for k in ('dm', 'pm'))
 
 
@@ -220,12 +240,17 @@ def e0_add_cost(e0, name_idx, cost):
     return bytes(e0), old
 
 
-def patch_gate(l6ia_bytes, models=MODELS, log=print):
+def patch_gate(l6ia_bytes, models=MODELS, log=print, sidechain=None):
+    if sidechain is None:
+        sidechain = bool(os.environ.get('HX_GATE_SC'))
     e0 = pa.get_entry_swapped(l6ia_bytes, 0)
     e3 = pa.get_entry_swapped(l6ia_bytes, 3)
     e4 = pa.get_entry_swapped(l6ia_bytes, 4)
     before, before_e3 = pa.parse_entry3_full(e3), e3
     knobs = knob_records(before)
+    if sidechain:
+        import patch_sidechain as sc
+        knobs.append(sc.knob_record(before))
     wanted = [k[0] for k in knobs] + [k[0] + 'State' for k in knobs] + [d for _, d, _ in knobs if d] + \
              [s for _, _, src in knobs for kv in src['meta'].items() for s in kv]
     e3, S = pc.e3_add_strings(e3, wanted)
@@ -239,12 +264,13 @@ def patch_gate(l6ia_bytes, models=MODELS, log=print):
         readers = reader_slots(b, pa.entry4_blob.blob(w4, 0))
         e3, first, old = e3_add_gate(e3, name, S, knobs)
         e4 = pc.e4_replace_blob(e4, m['blob_index'], blob_add_gate(b, first, readers, defaults))
-        e0 = pc.e0_set_param_counts(e0, m['words'][2], old, old + len(KNOBS))
+        e0 = pc.e0_set_param_counts(e0, m['words'][2], old, old + len(knobs))
         e0, cost = e0_add_cost(e0, m['words'][2], GATE_COST * len(readers))
         chk = pa.parse_entry3_full(e3)['models'][m['idx']]
-        assert [p['slot'] for p in chk['params']] == list(range(1, old + 1 + len(KNOBS)))
+        assert [p['slot'] for p in chk['params']] == list(range(1, old + 1 + len(knobs)))
         assert not pa.pmap_slots_without_param(e4, m['blob_index'], chk['params'])
-        log(f"[+] {name}: Gate, Threshold, Decay on slots {first}..{first + len(KNOBS) - 1} to {len(readers)} reader(s), "
+        log(f"[+] {name}: Gate, Threshold, Decay{' and Input Sidechain' if sidechain else ''} on slots "
+            f"{first}..{first + len(knobs) - 1} to {len(readers)} reader(s), "
             f"DSP cost {cost} -> {cost + GATE_COST * len(readers)}")
     new, _, _ = pa.l6ia.rebuild_archive(l6ia_bytes, {0: e0, 3: e3, 4: e4})
     return new

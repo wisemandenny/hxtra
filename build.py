@@ -29,7 +29,7 @@ Steps:
      Sustain block; with HX_MIDI_BLOCK=1, tools/patch_midi.py: the MIDI block;
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
-     the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
+     the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: gate Input Sidechain;
      with HX_GR=1, last, tools/patch_comp.py: the GR meter's compressor knobs and DSP code)
   4. tools/l6ia_verify.py: every checksum of the result
   5. tools/hxf.py pack: the .hxf
@@ -156,11 +156,12 @@ def main():
     if os.environ.get("HX_FX_GATE"):
         run(py, "tools/patch_gate.py", image, titled)
         os.replace(titled, image)
-    if os.environ.get("HX_GATE_SC"):
-        run(py, "tools/patch_sidechain.py", image, titled)
-        os.replace(titled, image)
     if os.environ.get("HX_USB_MONITOR"):
         run(py, "tools/patch_usbmon.py", image, titled)
+        os.replace(titled, image)
+    if os.environ.get("HX_GATE_SC"):
+        # Wrap the Level control after USB monitoring and Phones so its carrier cannot reach stock control.
+        run(py, "tools/patch_sidechain.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_DI_BLEND"):
         # after patch_phones, patch_sidechain and patch_usbmon: it wraps what they leave in the registry, 0x80's control
