@@ -180,7 +180,8 @@ let ringMasks: [CGImage] = skin.rings.map { r in
         for x in 0..<w {
             guard let c = photoRep.colorAt(x: x0 + x, y: y0 + y)?.usingColorSpace(.deviceRGB) else { continue }
             let hi = max(c.redComponent, c.greenComponent, c.blueComponent), lo = min(c.redComponent, c.greenComponent, c.blueComponent)
-            let a = UInt8(max(0, min(1, (hi - lo - 0.1) * 5)) * 255)    // solid over the whole ring, or its old colour shows
+            let level: CGFloat = max(0, min(1, (hi - lo - 0.1) * 5))    // solid over the whole ring, or its old colour shows
+            let a = UInt8(level * 255)
             let i = (y * w + x) * 4
             px[i] = a; px[i + 1] = a; px[i + 2] = a; px[i + 3] = a        // premultiplied white
         }
@@ -587,7 +588,10 @@ if !gifWindows.isEmpty {
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     ctx.interpolationQuality = .high
     let gif = Gif(GIF_W, GIF_H)
-    let times = gifWindows.flatMap { w in (0..<Int(((w.1 - w.0) * GIF_FPS).rounded())).map { w.0 + Double($0) / GIF_FPS } }
+    let times: [Double] = gifWindows.flatMap { (w: (Double, Double)) -> [Double] in
+        let frames: Int = Int(((w.1 - w.0) * GIF_FPS).rounded())
+        return (0..<frames).map { (i: Int) -> Double in w.0 + Double(i) / GIF_FPS }
+    }
     for (k, t) in times.enumerated() {
         let shown = screen(at: t)
         ctx.saveGState()
@@ -709,9 +713,11 @@ writer.startWriting()
 writer.startSession(atSourceTime: .zero)
 
 // (the take's time, the video's) of each frame: the whole take keeps a last frame at its very end
-let times: [(Double, Double)] = zip(kept, keptStarts).flatMap { w, start in
-    (0..<(keepTimes.isEmpty ? Int((duration * FPS).rounded(.up)) + 1 : Int(((w.1 - w.0) * FPS).rounded()))).map {
-        (w.0 + Double($0) / FPS, start + Double($0) / FPS)
+let times: [(Double, Double)] = zip(kept, keptStarts).flatMap { (w: (Double, Double), start: Double) -> [(Double, Double)] in
+    let frames: Int = keepTimes.isEmpty ? Int((duration * FPS).rounded(.up)) + 1 : Int(((w.1 - w.0) * FPS).rounded())
+    return (0..<frames).map { (i: Int) -> (Double, Double) in
+        let offset: Double = Double(i) / FPS
+        return (w.0 + offset, start + offset)
     }
 }
 for (k, (t, v)) in times.enumerated() {
