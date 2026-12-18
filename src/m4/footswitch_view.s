@@ -1,6 +1,7 @@
 @ footswitch_view.s - Footswitch View: a Footswitches screen, as the HX Stomp XL shows its switches: the preset, then two rows of three tiles,
-@ FS6 FS7 FS8 (the virtual footswitches, MIDI CC 20..22) above FS1 FS2 FS3. Each tile is lit in its block's category colour,
-@ dimmed while the block is off, with the block's name (FS1..FS3: the Play view's own footswitch labels).
+@ VFS1 VFS2 VFS3 (the virtual footswitches, MIDI CC 20..22; with Long press's Stomp banks, the live bank's, VFS6..VFS8 in bank B)
+@ above FS1 FS2 FS3. Each tile is lit in its block's category colour, dimmed while the block is off, with the block's name (FS1..FS3:
+@ the Play view's own footswitch labels).
 @ VIEW cycles Play -> Edit -> Footswitches -> Play. The screen is drawn over the Play view, which stays the active view under it,
 @ so the footswitches and knobs work as they do in Play. Leaving it reactivates the Play view, which redraws it whole.
 @ A block's name and category come from the firmware's own model tables as they are at run time (Table 1: name index -> preset model
@@ -286,6 +287,10 @@ fs_tile_next:
     cmp r5, #6
     blt fs_tiles
     CALL 0x28e24ae8
+.if LP_BADGE
+    mov r0, r11                     @ the live Stomp bank's badge beside the preset number, as the Play view has it
+    CALL LP_BADGE
+.endif
 fs_out:
     add sp, #0xa0
     pop {r4-r11, pc}
@@ -593,12 +598,18 @@ strlen_done:
 
     .ltorg
 
-@ r0 virtual footswitch 0..2, r1 its tile record: the first block on MIDI CC 20 + r0, its name, colour, and whether there is one
+@ r0 virtual footswitch 0..2, r1 its tile record: the first block on MIDI CC 20 + r0 (with Long press, the live Stomp bank's VFS
+@ there, LP_VIEW_CC), its name, colour, and whether there is one
 virtual_tile:
     push {r4-r8, lr}
     sub sp, #0x80                   @ 0 bypass, 4 the block (0x34), 0x40 its category (0x2c)
     mov r8, r1
+.if LP_VIEW_CC
+    CALL LP_VIEW_CC
+    mov r7, r0
+.else
     add.w r7, r0, #VIRTUAL_CC
+.endif
     movs r0, #0
     str r0, [r8, #0x1c]
     CALL 0x28d9608c                 @ the parameter controllers

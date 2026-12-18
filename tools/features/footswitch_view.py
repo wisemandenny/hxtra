@@ -1,8 +1,8 @@
 """Footswitch View: a Footswitches screen, as the HX Stomp XL shows its switches. VIEW cycles Play -> Edit -> Footswitches -> Play.
-The screen shows the preset's number and name, then two rows of three tiles: FS6 FS7 FS8 above FS1 FS2 FS3. Each tile is lit in its
+The screen shows the preset's number and name, then two rows of three tiles: VFS1 VFS2 VFS3 above FS1 FS2 FS3. Each tile is lit in its
 block's category colour, dimmed while the block is off, with the block's name. FS1..FS3 show what the Play view's own footswitch
-labels say. FS6..FS8 are virtual: the blocks whose bypass is assigned to incoming MIDI CC 20, 21 and 22 (Bypass Assign > MIDI In),
-for a MIDI foot controller's switches.
+labels say. VFS1..VFS3 are virtual: the blocks whose bypass is assigned to incoming MIDI CC 20, 21 and 22 (Bypass Assign > MIDI In),
+for a MIDI foot controller's switches; with Long press's Stomp banks, the live bank's VFS (VFS6..VFS8 in bank B), and the bank badge.
 
 The screen is drawn over the Play view (src/m4/footswitch_view.s, after the Play view's two paints), which stays the active view under
 it, so the footswitches and knobs work as they do in Play. Leaving it reactivates the Play view (a handler before the view controller),
@@ -49,7 +49,12 @@ def holds_inc(modules):
 def apply(p):
     for insn in (TAB1_CNT_INSN, TAB2_CNT_INSN):
         pa._decode_thumb_movw(p.read(insn, 4))     # a movw, as model_row reads it at run time
-    m = p.module('src/m4/footswitch_view.s', {'footswitch_view.inc': INC + holds_inc(p.modules)})
+    long_press = p.modules.get('src/m4/long_press.s')
+    view_cc = long_press['lp_view_cc'] | 1 if long_press else 0     # the top row follows the live Stomp bank's VFS1..VFS3
+    badge = long_press['lp_badge'] | 1 if long_press else 0         # and the screen shows the bank badge
+    m = p.module('src/m4/footswitch_view.s', {'footswitch_view.inc': INC + holds_inc(p.modules) +
+                                                                      f'.equ LP_VIEW_CC, {view_cc:#x}\n'
+                                                                      f'.equ LP_BADGE, {badge:#x}\n'})
     p.chain_entry(POST, POST_STOCK, before=m['footswitch_view_post'])
     p.chain_entry(CONTROLLER, CONTROLLER_STOCK, before=m['footswitch_view_controller'])
     p.chain_ptr(TOP_PAINT_LIT, TOP_PAINT, after=m['footswitch_view_paint'])

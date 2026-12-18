@@ -48,6 +48,8 @@ METER = (262, 2, 58, 22)            # the Edit view's Small DSP total, right-ali
 BOLD = 3                            # the model browser's selected line has 4 px strokes, the others 2 px
 NAMES = (40, 280)                   # the browser's names: right of the icons, left of the arrow and the scroll bar
 FLIP_WAIT = 2.0                     # for the camera icon after a snapshot footswitch: a bank flip may draw late
+CAMERA = (262, 0, 58, 40)           # the snapshot's number in the camera icon, which Vision does not read
+LIT = 0x80                          # a lit ring's brightest channel; Snapshot mode reports the others dimmed, mode 1 too
 
 
 class Fail(AssertionError):
@@ -118,6 +120,8 @@ class Unit:
         os.makedirs(OUT, exist_ok=True)
         self.shot = os.path.join(OUT, 'screen.png')
         self.start = None
+        self.in_stomp = None                # True when the run found Stomp footswitch mode and left Home in it, False when not
+        self.ram = False                    # a RAM boot: Global Settings a case changes live in SDRAM only
 
     # -- the screen
 
@@ -212,11 +216,16 @@ class Unit:
     # -- where the UI is
 
     def at_home(self, lines=None, img=None):
-        """The Home screen: the preset number large at the top, the Menu's panel not over the bottom half, and not Footswitch View's
-        screen, which shows the preset number too."""
+        """The Home screen: the preset number large at the top (041, or 11B in bank numbering; then the Stomp bank's letter when
+        Vision reads the badge with it, and the BPM before it on the same line), the Menu's panel not over the bottom half, and not
+        Footswitch View's screen, which shows the preset number too."""
         img = self.frame() if img is None else img
         lines = self.read(img) if lines is None else lines
-        big = any(re.fullmatch(r'\d{3}', norm(ln.text)) and ln.h > 24 and ln.y < 40 for ln in lines)
+        number = re.compile(r'(?<![a-z0-9])(\d{3}|\d{2}[a-d])[a-e]?$')
+        word = re.compile(r'[^a-z0-9]*(\d{3}|\d{2}[a-d])[a-e]?')    # the number as a word: the badge may read as [, | or its letter
+        digits = lambda t: re.sub(r'o(?=\d)|(?<=\d)o', '0', norm(t))     # a 0 beside the BPM display's dot reads as O
+        big = any(ln.y < 40 and (ln.h > 24 and number.search(digits(ln.text)) or
+                                 ln.h > 30 and any(word.fullmatch(digits(w.text)) for w in ln.words)) for ln in lines)
         return big and not self.find('menu', (0, 120, 160, 30), lines) and not self.footswitches(img)
 
     def footswitches(self, img=None):
@@ -378,7 +387,7 @@ class Unit:
 
     def preset(self):
         """(setlist, preset) of the preset the run began on, which had no unsaved changes: a case that adds blocks loads it again
-        after, which also undoes what the cases before it left in the edit buffer (snapshots 4..6, a snapshot's tempo)."""
+        after, which also undoes what the cases before it left in the edit buffer (snapshots 4..9, a snapshot's tempo)."""
         if self.start is None:
             raise Skip('the preset had unsaved changes when the run began, which loading it again would lose')
         return self.start
@@ -628,12 +637,13 @@ def t_tuner(u):
         u.home()
 
 
-@case('long_press', 'Long press: Footswitches has FS1..FS5 Hold Function and FS6..FS10 Function')
+@case('long_press', 'Long press: Footswitches has FS1..FS5 Hold Function, VFS1..VFS5 Function and Banks')
 def t_long_press(u):
     u.global_settings('Footswitches')
     try:
         u.page_to('FS1 Hold')
-        u.page_to('FS6')
+        u.page_to('VFS1')
+        u.page_to('Banks')
     finally:
         u.home()
 
@@ -663,7 +673,7 @@ def foot_tap(u, fs, settle=SETTLE):
 
 def label_knob(u, label, steps=6):
     """Pages a Global Settings section to the knob labelled label (a string, or a compiled pattern matched on the normalised line),
-    matched on the label's last line so a value that reads the same (FS1 Hold's FS6) is not it; returns the knob's number."""
+    matched on the label's last line so a value that reads the same (FS1 Hold's VFS1) is not it; returns the knob's number."""
     want = label if isinstance(label, re.Pattern) else re.compile(re.escape(norm(label)) + '$')
     for direction in ('page_right', 'page_left'):
         for _ in range(steps):
@@ -753,8 +763,8 @@ def t_global_eq(u):
     fs = next(f'fs{k}' for k in (1, 2, 3) if k - 1 != tap)
     u.global_settings('Footswitches')
     knob = label_knob(u, f'FS{fs[2]} Hold')
-    hold_was = u.dial(knob, 'FS6', holds)
-    fn = label_knob(u, 'FS6')
+    hold_was = u.dial(knob, 'VFS1', holds)
+    fn = label_knob(u, 'VFS1')
     fn_was = own_value(u, fn)
     try:
         step_to(u, fn, 'GlobalEQ', 1)
@@ -801,11 +811,150 @@ def t_global_eq(u):
         u.home()
         u.global_settings('Footswitches')
         u.dial(label_knob(u, f'FS{fs[2]} Hold'), hold_was, holds)
-        fn = label_knob(u, 'FS6')
+        fn = label_knob(u, 'VFS1')
         if norm(fn_was) == norm(long_press.FUNCTIONS[0].values[1].decode()):
-            u.press(f'knob{fn}', settle=0.6)    # a knob press resets to the default, Stomp 6
+            u.press(f'knob{fn}', settle=0.6)    # a knob press resets to the default, Stomp V1
         else:
             step_to(u, fn, fn_was, -1)
+        u.home()
+
+
+def bank_badge(u, img=None):
+    """The Stomp bank badge right of the preset number (screen x 216..245, y 5..34: long press's BADGE_X, BADGE_Y and BADGE_SIZE):
+    the pixels inside it while its white outline shows, else None. Vision rarely reads its lone letter."""
+    img = u.frame() if img is None else img
+    if all(u.pixels((x, 5, 2, 30), img).min() >= 128 for x in (216, 244)):
+        return u.pixels((219, 8, 24, 24), img)
+    return None
+
+
+def until_badge(u, want, timeout=3.0):
+    """Waits for want(the badge's inside, or None) to hold; returns the badge's inside."""
+    end = time.monotonic() + timeout
+    while True:
+        now = bank_badge(u)
+        if want(now):
+            return now
+        if time.monotonic() > end:
+            raise Fail('the bank badge ' + ('is not shown' if now is None else 'did not change as expected'))
+
+
+def assign_bank_b(u):
+    """Puts a block of the loaded preset on bank B's first CC, unsaved, so that FlexBnk> has a bank to visit (it visits bank A and
+    the banks a preset assigns anything to). Turning the block's Bypass Assign > MIDI In on in the Menu adds its MIDI CC node
+    (the preset's controller list 8), and a whole-preset write moves that node to long press's BANK_CC."""
+    import hx_ctl
+    from features import long_press
+    c = u.s.ctl
+    midi_in = re.compile(r'midiin|footswin')
+    for b in hx_ctl.summarize(c.get_preset()[1]):
+        obj = 10 * b['path'] + b['slot'] + 1
+        u.home()
+        with u.s.lock:                  # the raw editor service: its calls bypass the frames' lock unless taken here
+            c.ed.request(0x4e, {0x62: obj, 0x1a: 0})
+        u.s.wait(0.5)
+        try:
+            u.press('view', settle=0.8)
+            u.both_pages()
+            u.see('menu', (0, 120, 160, 30), what='the Menu')
+            tiles = (0, 150, 320, 90)
+            for _ in range(3):
+                if u.find('bypass', tiles):
+                    break
+                u.press('page_right')
+            u.press(knob_under(u.see('bypass', tiles, what='the Bypass Assign tile in the Menu').cx), settle=0.6)
+            u.page_to(midi_in)
+            knob = knob_under(u.see(midi_in, (0, 185, 320, 55), what="Bypass Assign's MIDI In knob").cx)
+        except Fail:
+            continue                    # a block with no Bypass Assign, or a looper's, which has no MIDI In
+        for _ in range(6):
+            if norm(u.value(int(knob[4]))) != 'off':
+                break
+            u.turn(knob, 1, settle=0.4)
+        if not re.fullmatch(r'v?fs\d+|cc\d+', norm(u.value(int(knob[4])))):
+            u.home()                    # not MIDI In's knob after all (a wah's reads Heel Down): its change goes with the reload
+            continue
+        u.home()
+        magic, sec = c.get_preset()
+        nodes = [n for n in sec[4][8] or () if n[1].get(5) == obj]
+        if not nodes:
+            raise Fail(f'no MIDI CC node for block {obj} after its MIDI In was turned on')
+        nodes[0][1][1] = long_press.BANK_CC
+        c.set_preset_blob(hx_ctl.encode_preset(magic, sec, like=c.get_preset_blob()))
+        u.s.wait(1.0)
+        u.home()
+        return obj
+    raise Skip('the preset has no block whose Bypass Assign has a MIDI In, to put on bank B')
+
+
+FS3_FUNCTIONS = ('TAP/Tunr', 'Stomp 3', 'Bank Up', 'Bank Dn', 'PresetUp', 'PresetDn', 'SnpshtUp', 'SnpshtDn', 'FS Mode>', '<FS Mode',
+                 'AllBypas', 'TogglEXP')
+FS3_FUNCTION = re.compile(r'(?:^|function)fs3$')  # FS3 Function's label, not Long Press's VFS3 Function before it
+
+
+@contextlib.contextmanager
+def tap_on_fs3(u):
+    """Home in Stomp footswitch mode for the with block on a unit whose footswitch modes show no TAP/TUNER label: TAP/Tunr on FS3
+    Function, so that stomp_mode finds Stomp mode by its label, and FS3 Function and the footswitch mode back after. RAM runs only,
+    as a run stopped inside the block would leave the setting changed."""
+    u.global_settings('Footswitches')
+    was = u.dial(label_knob(u, FS3_FUNCTION), FS3_FUNCTIONS[0], FS3_FUNCTIONS)
+    steps = None
+    try:
+        steps = u.stomp_mode()
+        yield
+    finally:
+        if steps is not None:
+            u.restore_mode(steps)
+        u.global_settings('Footswitches')
+        u.dial(label_knob(u, FS3_FUNCTION), was, FS3_FUNCTIONS)
+        u.home()
+
+
+@case('stomp_banks', 'Stomp banks: a preset with nothing on bank B or C shows no bank badge; with a block of the preset put on '
+                     'bank B (unsaved), bank A\'s badge shows right of the preset number, a hold on FlexBnk> changes its letter, and a '
+                     'second hold brings bank A back')
+def t_stomp_banks(u):
+    if u.in_stomp is not False:
+        return stomp_banks(u)
+    if not u.ram:
+        raise Skip('the run found no Stomp footswitch mode (no TAP/TUNER label), and the badge shows only in Stomp and Scroll '
+                   'modes, with a stomp switch among FS1..FS3; a RAM run (--ram) puts TAP/Tunr on FS3 Function to find it')
+    with tap_on_fs3(u):
+        stomp_banks(u)
+
+
+def uses_banks(u):
+    """Whether the loaded preset assigns anything to a later bank's CCs (MIDI CC nodes, the preset's controller list 8)."""
+    from features import long_press
+    _, sec = u.s.ctl.get_preset()
+    return any(long_press.BANK_CC <= n[1].get(1, -1) < long_press.BANK_CC + 20 for n in sec[4][8] or ())
+
+
+def stomp_banks(u):
+    from features import long_press
+    holds = [v.decode() for v in long_press.VALUES]
+    at = u.preset()                            # loaded again after the case, which drops its bank B assignment
+    u.home()
+    tap = u.find(TAP, TAP_LABELS)               # a hold of TAP opens the tuner, so the case holds another footswitch
+    tap = int(tap.cx // (hm.W / 3)) if tap else None
+    fs = next(f'fs{k}' for k in (1, 2, 3) if k - 1 != tap)
+    u.global_settings('Footswitches')
+    hold_was = u.dial(label_knob(u, f'FS{fs[2]} Hold'), 'FlexBnk>', holds)
+    try:
+        u.home()
+        if not uses_banks(u) and bank_badge(u) is not None:
+            raise Fail('a bank badge shows in a preset with nothing on bank B or C')
+        assign_bank_b(u)
+        bank_a = until_badge(u, lambda b: b is not None)
+        foot_hold(u, fs)
+        until_badge(u, lambda b: b is not None and (b != bank_a).any())
+        foot_hold(u, fs)
+        until_badge(u, lambda b: b is not None and not (b != bank_a).any())
+    finally:
+        u.reload(at)
+        u.global_settings('Footswitches')
+        u.dial(label_knob(u, f'FS{fs[2]} Hold'), hold_was, holds)
         u.home()
 
 
@@ -847,34 +996,34 @@ def t_preset_color(u):
             u.press('page_right', settle=0.6)
 
 
+def within_flip_wait(ok):
+    """Whether ok() comes true within FLIP_WAIT."""
+    end = time.monotonic() + FLIP_WAIT
+    while not ok():
+        if time.monotonic() > end:
+            return False
+    return True
+
+
 def snapshot_flips(u, there, back):
     """In Snapshot footswitch mode, with fs the lit footswitch and unchanged() true while the camera icon's number is as it was:
     there(fs, unchanged) must change the number, then back(fs) must bring it back."""
     u.home()
     u.press('page_left', settle=0.6)            # the footswitch mode, from Stomp to Snapshot
     try:
-        lit = [k for k, (c, mode) in enumerate(u.leds()) if mode and c]
+        lit = [k for k, (c, mode) in enumerate(u.leds()) if mode and max(c >> s & 0xff for s in (0, 8, 16)) >= LIT]
         if not lit:
             raise Fail(f'no lit snapshot footswitch: {u.leds()}')
         fs = f'fs{lit[0] + 1}'
-        camera = (262, 0, 58, 40)               # the snapshot's number in the camera icon, which Vision does not read
-        a = u.pixels(camera)
+        a = u.pixels(CAMERA)
 
         def unchanged():
-            return np.array_equal(u.pixels(camera), a)
-
-        def until(same):
-            """Whether the camera icon's number becomes (same) or leaves (not same) what it was within FLIP_WAIT."""
-            end = time.monotonic() + FLIP_WAIT
-            while unchanged() != same:
-                if time.monotonic() > end:
-                    return False
-            return True
+            return np.array_equal(u.pixels(CAMERA), a)
         there(fs, unchanged)
-        if not until(False):
-            raise Fail(f'the camera icon did not change: {fs} did not select in snapshots 4..6')
+        if not within_flip_wait(lambda: not unchanged()):
+            raise Fail(f'the camera icon did not change: {fs} did not select in the other bank')
         back(fs)
-        if not until(True):
+        if not within_flip_wait(unchanged):
             raise Fail(f'{fs} did not bring snapshots 1..3 back')
     finally:
         u.press('page_right', settle=0.6)
@@ -901,6 +1050,42 @@ def t_more_snapshots(u):
         u.global_settings('Footswitches')
         u.dial(label_knob(u, 'BankSel'), was, sel)
         u.home()
+
+
+@case('more_snapshots_c', 'More snapshots: in Snapshot mode, FS3 held then the lit footswitch tapped is 7..9; FS1 held and a tap, '
+      'back')
+def t_more_snapshots_c(u):
+    sel = ('Hold', 'Tap')
+    u.global_settings('Footswitches')
+    was = u.dial(label_knob(u, 'BankSel'), 'Hold', sel)
+    try:
+        bank_c_flips(u)
+    finally:
+        u.global_settings('Footswitches')
+        u.dial(label_knob(u, 'BankSel'), was, sel)
+        u.home()
+
+
+def bank_c_flips(u):
+    """On Hold, in Snapshot mode: FS2 held and the lit footswitch tapped draws 4..6 in the camera icon; FS3 held and a tap then
+    draws a number unlike 4..6's and 1..3's, so a bank C taken for bank B fails; FS1 held and a tap, back to 1..3."""
+    def there(fs, unchanged):
+        foot_hold(u, 'fs2', settle=0.6)
+        foot_tap(u, fs, settle=0.6)
+        if not within_flip_wait(lambda: not unchanged()):
+            raise Fail(f'the camera icon did not change: {fs} did not select in 4..6 after FS2 was held')
+        b = u.pixels(CAMERA)
+        foot_hold(u, 'fs3', settle=0.6)         # Snapshot BankSel on Hold: the footswitches select in 7..9
+        if not np.array_equal(u.pixels(CAMERA), b):
+            raise Fail('the camera icon changed when FS3 was held: a hold changes no snapshot')
+        foot_tap(u, fs, settle=0.6)
+        if not within_flip_wait(lambda: not np.array_equal(u.pixels(CAMERA), b)):
+            raise Fail(f'the camera icon kept 4..6: {fs} did not select in 7..9 after FS3 was held')
+
+    def back(fs):
+        foot_hold(u, 'fs1', settle=1.5)
+        foot_tap(u, fs, settle=0.6)
+    snapshot_flips(u, there, back)
 
 
 @case('more_snapshots_tap', 'More snapshots, Snapshot BankSel on Tap: in Snapshot mode the lit footswitch again flips to 4..6 '
@@ -1139,7 +1324,7 @@ def t_volume_off(u):
         u.home()
 
 
-def run(names=None, record=None, stop=False):
+def run(names=None, record=None, stop=False, ram=False):
     results = []
     with hm.Session(window=False, record=record, render=False) as s:
         Fail.session = s
@@ -1151,6 +1336,8 @@ def run(names=None, record=None, stop=False):
         except Fail as e:
             mode = None
             os.write(1, f'WARN  {"footswitch mode":16s} {e}\n'.encode())
+        u.in_stomp = mode is not None
+        u.ram = ram
         try:
             for name, what, fn in CASES:
                 if names and name not in names:
@@ -1197,6 +1384,8 @@ def main(argv=None):
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--record', help='record the run as build/recordings/<name>.mov')
     ap.add_argument('-x', '--stop', action='store_true', help='stop at the first failure')
+    ap.add_argument('--ram', action='store_true', help='the unit runs a RAM boot: a case may change a Global Setting it needs '
+                    'set up, which a stopped run would leave changed')
     args = ap.parse_args(argv)
     if args.list:
         for name, what, _ in CASES:
@@ -1207,7 +1396,7 @@ def main(argv=None):
     if unknown:
         sys.exit(f'hx_devtest: no case {", ".join(sorted(unknown))}')
     record = os.path.join(hm.RECORDINGS, args.record + '.mov') if args.record and os.sep not in args.record else args.record
-    results = run(names, record, args.stop)
+    results = run(names, record, args.stop, args.ram)
     failed = [r['case'] for r in results if r['status'] == 'FAIL']
     print(f'{len(results) - len(failed)} of {len(results)} passed or skipped' + (f'; failed: {", ".join(failed)}' if failed else ''))
     return 1 if failed else 0
