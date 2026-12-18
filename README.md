@@ -112,8 +112,8 @@ HXtra's settings and block knobs have teal labels, so you can tell them from the
 - **Mtr Size** (Off, S, M, L, XL): the meter's thickness. Each size is an additional 5px; off disables the meter.
 - **Mtr Pos** (Middle, Top, Left, Bottom, Right): Location of the meter on the Home screen and on the compressor's edit screen. Middle takes the place of the line across the middle, and disables breathing line.
 - **Mtr Dir** (Normal, Reverse): Normal fills left to right or top to bottom; Reverse the other way. Useful for Left/Right position settings.
-- **Segment Size** (Large, Small), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 segments of 1 dB. On the Home screen and in the compressor's Edit view.
-- **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction as a readout (e.g. -08db) at the end the meter fills toward.
+- **Segment Size** (Large, Small, Number), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 evenly spaced segments of 1 dB; Number shows the reduction alone in tenths (e.g. -18.1dB), in the knob values' font at the right end of the middle line (the left end in Reverse), whatever the meter's position. Small at Middle and Number hide the middle line and the Breathing Line while they show; both come back when they're off. On the Home screen and in the compressor's Edit view.
+- **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction in whole dB (e.g. -8dB), in the knob values' font at the right end of the middle line (the left end in Reverse), wherever the meter is; the middle line and the Breathing Line hide while it shows and come back when it's off.
 
 The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
 
