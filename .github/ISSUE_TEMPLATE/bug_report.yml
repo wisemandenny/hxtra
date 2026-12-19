@@ -83,6 +83,7 @@ body:
         - Tap LED color
         - Preset LED color
         - Tap command
+        - Tap fine tune
         - Breathing line
         - EXP display
         - Metronome
