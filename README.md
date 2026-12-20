@@ -142,14 +142,14 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 - With the gain reduction meter at Middle with Mtr Size L or XL, the meters leave the Home screen to it. They also give way to its Number or Show dB readout, and in the Edit view to its meter at Middle; with it at Left or Right, the number on that side gives way.
 - HX Stomp only. Every build has them, and they take 363 words of the DSP's spare memory, so some combinations of DSP features no longer fit on the setup page, such as the largest sets beside 2 NAM A2 Lite blocks.
 
-### <img src="docs/assets/icons/long-press.svg" width="28" height="28" align="top" alt=""> Virtual Footswitches (FS6-10)
+### <img src="docs/assets/icons/long-press.svg" width="28" height="28" align="top" alt=""> Virtual Footswitches (VFS1-5)
 
 *Global Settings › Footswitches*
 
-- **Assign a block**: in the block's Bypass Assign, press Page › once to see MIDI In, then turn MIDI In up from Off: FS6 is one click up, FS10 five
+- **Assign a block**: in the block's Bypass Assign, press Page › once to see MIDI In, then turn MIDI In up from Off: VFS1 is one click up, VFS5 five
 - **Parameters**: assign one to the same FS in Controller Assign, and it follows the footswitch too.
-- **MIDI**: **underneath, FS6 … FS10 are MIDI CC 20 … 24.** HX Edit shows them that way. Each message on one of those CCs presses its footswitch once, whatever the value, and its FS6 … FS10 Function runs as on a hold. With Stomp, the default, each message toggles the blocks: they no longer turn on at 64 … 127 and off at 0 … 63. A controller that sends 127 on press and 0 on release presses twice, so set it to send one message per press (a latching or toggle mode). HX Stomp only: on the HX Stomp XL, these CCs still turn the blocks on and off by the value.
-- **Command Center**: it has slots for FS1 … FS5 only. To send MIDI from FS6 … FS10, assign a MIDI Block to it.
+- **MIDI**: **underneath, VFS1 … VFS5 are MIDI CC 20 … 24.** HX Edit shows them that way. Each message on one of those CCs presses its footswitch once, whatever the value, and its VFS1 … VFS5 Function runs as on a hold. With Stomp, the default, each message toggles the blocks: they no longer turn on at 64 … 127 and off at 0 … 63. A controller that sends 127 on press and 0 on release presses twice, so set it to send one message per press (a latching or toggle mode). HX Stomp only: on the HX Stomp XL, these CCs still turn the blocks on and off by the value.
+- **Command Center**: it has slots for FS1 … FS5 only. To send MIDI from VFS1 … VFS5, assign a MIDI Block to it.
 - **HX Stomp XL**: the virtual footswitches are FS9 … FS13, on the same MIDI CC 20 … 24.
 
 <a href="https://wisemandenny.github.io/hxtra/web/features.html#virtual-footswitches"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
@@ -158,14 +158,40 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 
 *Global Settings › Footswitches*
 
-- **FS1 … FS5 Hold** (Off, Tuner, FS4, FS5, FS6 … FS10, PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode&gt;, GlobalEQ): what holding that footswitch for Hold Time (a second by default) does while it's a Stomp switch, for FS1 … FS3 only outside Preset and Snapshot mode and for FS4 and FS5 in every footswitch mode. FS6 … FS10 are virtual footswitches: assign blocks to them in Bypass Assign. PresetUp … GlobalEQ run that function themselves, as an FS6 … FS10 Function set to it would, with no virtual footswitch.
-- **FS6 … FS10 Function** (Tuner, Stomp, Bank Up, Bank Dn, PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode&gt;, &lt;FS Mode, AllBypas, TogglEXP, GlobalEQ): what that virtual footswitch does, as FS3 … FS5 Function do for the real ones. Stomp, the default, toggles its blocks; GlobalEQ opens Global EQ, and any footswitch press goes back to Home.
-- **Switch a virtual footswitch**: hold the footswitch whose Hold is set to that FS. By default, holding FS1 switches FS6, and so on up to FS5 and FS10.
+- **FS1 … FS5 Hold** (Off, Tuner, FS4, FS5, VFS1 … VFS5, FlexBnk&gt;, PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode&gt;, GlobalEQ): what holding that footswitch for Hold Time (a second by default) does while it's a Stomp switch, for FS1 … FS3 only outside Preset and Snapshot mode and for FS4 and FS5 in every footswitch mode. VFS1 … VFS5 are virtual footswitches: assign blocks to them in Bypass Assign. PresetUp … GlobalEQ run that function themselves, as a VFS1 … VFS5 Function set to it would, with no virtual footswitch. FlexBnk&gt; steps to the next Stomp bank (see Stomp Banks below). With More Snapshots in your build, FlexBnk&gt; on FS4 or FS5 also works in Snapshot mode, on the snapshot banks (see More Snapshots below).
+- **VFS1 … VFS5 Function** (Tuner, Stomp V1 … V5, Bank Up, Bank Dn, PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode&gt;, &lt;FS Mode, AllBypas, TogglEXP, GlobalEQ): what that virtual footswitch does, as FS3 … FS5 Function do for the real ones. Stomp Vn, the default, toggles its blocks; GlobalEQ opens Global EQ, and any footswitch press goes back to Home.
+- **Switch a virtual footswitch**: hold the footswitch whose Hold is set to that VFS. By default, holding FS1 switches VFS1, and so on up to FS5 and VFS5.
 - **Hold Time** (0.4 s … 1.0 s): how long a footswitch is held before its hold acts. Every footswitch hold follows it, the stock ones too (the tuner on TAP, the looper's undo); 1.0 s is stock.
 - When a hold action lands, the held switch's LED blinks twice in its own colour; Tuner shows its own screen instead. The HX Stomp XL has no blink.
 - **HX Stomp XL**: FS1 … FS8 Hold (Off by default) choose from Off, Tuner, FS4, FS5 and FS9 … FS13, and work only outside Preset and Snapshot mode. PresetUp … GlobalEQ, and FS4 and FS5 holding in every mode, are HX Stomp only.
 
 <a href="https://wisemandenny.github.io/hxtra/web/features.html#long-press"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/long-press.svg" width="28" height="28" align="top" alt=""> Stomp Banks
+
+*No setting of its own: Bypass Assign › MIDI In on FS6 … FS15 or VFS6 … VFS15, and FlexBnk&gt; on a Hold or on FS4 / FS5 Function*
+
+- **Banks B and C**: a preset that assigns a block or a parameter to bank B's or C's switches gets that bank besides bank A, which is FS1 … FS5 and VFS1 … VFS5, as above; a preset that assigns nothing there works as before. In bank B, a tap of FS1 … FS5 presses the virtual footswitches FS6 … FS10 instead, and a hold set to VFS1 … VFS5 presses VFS6 … VFS10; bank C has FS11 … FS15 and VFS11 … VFS15. FS1 … FS3's labels and rings show the live bank's assignments as bank A's do: a block's name and colour, or a parameter's name in white, lit or dim per snapshot. With a block and a parameter on one switch, the block shows. A switch's Customize colour shows in every bank, its Customize name in bank A only. In a preset with bank B or C, the live bank's letter (A … C) shows right of the preset number, in bank A too.
+- **Assign a block**: in its Bypass Assign, turn MIDI In up past VFS5 and the plain CCs 25 … 48 to reach FS6 … FS15 and VFS6 … VFS15. Underneath they are MIDI CC 82 … 101, ten a bank:
+
+  | Bank | Taps | Holds |
+  |--|--|--|
+  | B | FS6 … FS10: CC 82 … 86 | VFS6 … VFS10: CC 87 … 91 |
+  | C | FS11 … FS15: CC 92 … 96 | VFS11 … VFS15: CC 97 … 101 |
+
+- **MIDI**: each message on CC 82 … 101 presses that switch once, whatever its value, as on CC 20 … 24, whichever bank shows: it toggles the switch's blocks. They no longer turn on at 64 … 127 and off at 0 … 63, and a controller that sends 127 on press and 0 on release presses twice, so set it to send one message per press (a latching or toggle mode).
+- **Change bank**: hold a footswitch whose Hold is FlexBnk&gt;, or press an external FS4 or FS5 whose Function is FlexBnk&gt; (after TogglEXP): it visits bank A and the banks the preset assigns a block or a parameter to (Bypass Assign or Controller Assign), and after the last comes A. FS4 and FS5 on FlexBnk&gt; step the bank in Stomp and Scroll mode and do nothing in Preset mode; in Snapshot mode they do nothing either, unless More Snapshots is in your build (see More Snapshots below); their hold is still their FS4 / FS5 Hold, and underneath they keep the function they had before, which HX Edit shows and a firmware without HXtra uses. Or send MIDI CC 71 with a value of 6 … 8 (Stomp mode in bank A … C, even one with nothing assigned) or 11 (Stomp mode in the next bank, as FlexBnk&gt; picks it). With More Snapshots in your build, CC 71's 11 in Snapshot mode does what a FlexBnk&gt; hold does there instead, and Snapshot mode stays (see More Snapshots below). Changing footswitch mode or opening the tuner keeps the bank, and MIDI CC 49 … 53, which press FS1 … FS5, follow it.
+- **Each preset** opens in the bank it was saved in. A preset saved in bank A is saved as before.
+- **Preset and Snapshot mode**: no bank shows there, so the footswitches act in bank A (an external FS4 or FS5 on Stomp toggles bank A's blocks, and a hold on VFS1 … VFS5 presses those). The bank stays: Stomp and Scroll mode show and use it again, and a save keeps it. FlexBnk&gt; does nothing there: an external FS4 or FS5 whose FS4 / FS5 Hold is FlexBnk&gt; has no hold, so it acts on the press, as stock. With More Snapshots in your build, Snapshot mode is the exception: there FlexBnk&gt; steps the snapshot banks, held or pressed (see Change bank above).
+- **Limits**:
+  - Bank B and up only latch: keep momentary blocks and loopers on bank A's footswitches (a looper's Bypass Assign has no MIDI In).
+  - In bank A, a momentary footswitch, one with a looper on it, or one whose Command Center command is Tap, or Snpsht or Looper on Prs/Hld, has no hold, as with Long Press. In bank B and up the same footswitch presses that bank's switches, so it holds as the others do.
+  - In bank B and up, a tap doesn't send FS1 … FS5's Command Center commands, and a Tap command doesn't blink the ring.
+  - A footswitch set to TAP stays TAP in every bank.
+  - An external FS4 or FS5 on FlexBnk&gt; doesn't send its Command Center commands.
+  - When HX Edit writes a whole preset to the HX Stomp, as importing one or restoring a backup does, the preset opens in bank A.
+  - A parameter on bank B's or C's switches whose Snapshot Control is Off starts dim after a preset loads.
+  - HX Stomp only: the XL has no Stomp banks.
 
 ### <img src="docs/assets/icons/looper.svg" width="28" height="28" align="top" alt=""> Looper
 
@@ -174,21 +200,22 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 - **Looper Stop&gt;Ply** (Press, Release): when a press of the 1 Switch Looper's footswitch starts a stopped loop. Press, the default, plays it at once, as stock, so holding the footswitch to clear the loop plays it for a second first. Release plays it when you lift the footswitch instead: a tap plays the loop, later than on stock by as long as your foot is down, a 1 s hold clears it without playing it, and a quick double press still stops. While a loop plays, a double press whose second press you hold already clears it without playing it again, as stock: Release is for clearing a stopped loop without hearing it.
 - **Looper DblPress** (Release, Stock): how long a quick double press stops the loop. On stock, the second press has to come within about 0.2 s of the first press, while a press on a playing loop starts an overdub about 0.2 s after you lift it, so a second press between the two starts the overdub instead of stopping. Release lets the second press stop the loop until about 0.2 s after you lift the first press, the moment that overdub would start, whenever the loop is playing as you lift it (also after a press that closes the loop or ends an overdub); after the press that starts recording, and in play once, the timing stays stock. Stock, the default, keeps the stock timing. Everything else the footswitch does stays as stock.
 
-### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> More Snapshots (4-6)
+### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> More Snapshots (4-9)
 
 *Global Settings › Footswitches*
 
-- Six snapshots per preset: hold FS1 or FS2 for 1 s and the snapshot footswitches select snapshots 1–3 or 4–6, then tap one to select it. A hold changes no sound.
+- Nine snapshots per preset: hold FS1, FS2 or FS3 for Hold Time (a second by default; always a second in a build without Foot Switch Long Press) and the snapshot footswitches select snapshots 1–3, 4–6 or 7–9, then tap one to select it. A hold changes no sound.
 - **Snapshot BankSel** (Hold, Tap): Hold, the default, works as above. With Tap, press the lit snapshot footswitch again to flip between 1–3 and 4–6.
-- The first time you go to a preset's 4–6, each starts as a copy of its counterpart in 1–3 (4 of 1, 5 of 2, 6 of 3), then keeps its own sound.
-- On 4–6, the preset list's snapshot knob (Knob 2) shows 4, 5 or 6 and the CC 69 value that selects it, so you can rename 4–6 there as you do 1–3. Clear Snapshot Name gives back SNAPSHOT 4, 5 or 6.
-- Once a preset has snapshots 4–6, next and previous snapshot (SnpshtUp, SnpshtDn, MIDI CC 69) step through all six: next on 3 goes to 4, and next on 6 back to 1.
-- MIDI CC 69 selects any of the six directly: values 0–2 for snapshots 1–3, 3–5 for 4–6.
-- With the snapshot CC send on in Global Settings, selecting a snapshot sends MIDI CC 69 out with the same values, so other gear can tell 4–6 from 1–3 (on the HX Stomp XL, 5–8 send 4–7). A save sends none. A preset saved on snapshot 4–6 sends its CC 69 when it loads; on 1–3 it sends none, as stock does.
-- On the HX Stomp, a preset opens on the snapshot it was saved on, 4–6 included (the HX Stomp XL still opens in 1–4). One saved in 4–6 with an earlier HXtra opens in 1–3 until you save it again.
+- The first time you go to a preset's 4–6 or 7–9, each starts as a copy of its counterpart in 1–3 (4 and 7 of 1, 5 and 8 of 2, 6 and 9 of 3), then keeps its own sound.
+- On 4–9, the preset list's snapshot knob (Knob 2) shows the snapshot's number and the CC 69 value that selects it, so you can rename 4–9 there as you do 1–3. Clear Snapshot Name gives back SNAPSHOT 4 to SNAPSHOT 9.
+- Next and previous snapshot (SnpshtUp, SnpshtDn, MIDI CC 69) step through every snapshot the preset has: on Hold, next on 3 goes to 4, on 6 to 7 and on 9 back to 1; on Tap they stay within 1–6.
+- MIDI CC 69 selects any of the nine directly: values 0–7 for snapshots 1–8, as on the Helix, and 10 for 9. On Hold, 11, 12 and 13 point the footswitches at 1–3, 4–6 or 7–9.
+- With the snapshot CC send on in Global Settings, selecting a snapshot sends MIDI CC 69 out with the same values, so other gear can tell 4–9 from 1–3 (on the HX Stomp XL, 5–8 send 4–7). A save sends none. A preset saved on snapshot 4–9 sends its CC 69 when it loads; on 1–3 it sends none, as stock does.
+- On the HX Stomp, a preset opens on the snapshot it was saved on, 4–9 included (the HX Stomp XL still opens in 1–4). One saved in 4–9 with an earlier HXtra opens in 1–3 until you save it again.
 - In Hold, a snapshot change from MIDI CC 69 or HX Edit switches the sound but leaves the footswitches on the bank they show; hold a footswitch to move them.
-- The Command Center's Snpsht selects within the bank you hear, as HX Edit's snapshot buttons do: SNAP 1 selects 4 in 4–6, and its Next and Prev stay within the bank. With Tap, SNAP on the lit snapshot flips between 1–3 and 4–6, as the lit footswitch does: on 4, SNAP 1 selects 1.
-- **HX Stomp XL**: snapshots 1–4 and 5–8. Press the lit snapshot footswitch again to switch banks; MIDI CC 69 values 0–7 select 1–8. Snapshot BankSel, the copy of 1–3 and the preset list's 4–6 are HX Stomp only.
+- The Command Center's Snpsht selects within the bank you hear, as HX Edit's snapshot buttons do: SNAP 1 selects 4 in 4–6 and 7 in 7–9, and its Next and Prev stay within the bank. With Tap, SNAP on the lit snapshot flips between 1–3 and 4–6, as the lit footswitch does: on 4, SNAP 1 selects 1.
+- **FlexBnk&gt;** (Snapshot BankSel on Hold): in Snapshot mode, MIDI CC 69 value 14 points the snapshot footswitches at the next bank, from 1–3 to 4–6, to 7–9 and back to 1–3, as holding FS1, FS2 or FS3 does: no sound changes, and your next tap selects in that bank (making it if the preset has none yet). With Foot Switch Long Press in your build, so do holding FS4 or FS5 with its Hold set to FlexBnk&gt;, pressing an external FS4 or FS5 whose Function is FlexBnk&gt;, and MIDI CC 71 value 11. With Tap it does nothing.
+- **HX Stomp XL**: snapshots 1–4 and 5–8. Press the lit snapshot footswitch again to switch banks; MIDI CC 69 values 0–7 select 1–8. Snapshot BankSel, the copy of 1–3 and the preset list's 4–9 are HX Stomp only.
 
 <a href="https://wisemandenny.github.io/hxtra/web/features.html#more-snapshots"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
@@ -254,8 +281,8 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 
 *The VIEW button. HX Stomp only*
 
-- **VIEW** steps Play › Edit › Footswitches › Play. The Footswitches screen shows your switches as the HX Stomp XL does: FS6, FS7 and FS8 on top, FS1, FS2 and FS3 below, each with its block's name, lit in the block's colour when it's on and dimmed when it's off. A Command Center command shows its name, or the preset number a Preset command selects.
-- **FS6 … FS8** are the virtual footswitches: they show the blocks whose Bypass Assign has MIDI In set to FS6 … FS8 (MIDI CC 20 … 22).
+- **VIEW** steps Play › Edit › Footswitches › Play. The Footswitches screen shows your switches as the HX Stomp XL does: VFS1, VFS2 and VFS3 on top, FS1, FS2 and FS3 below, each with its block's name, lit in the block's colour when it's on and dimmed when it's off. A Command Center command shows its name, or the preset number a Preset command selects.
+- **VFS1 … VFS3** are the virtual footswitches: they show the blocks whose Bypass Assign has MIDI In set to VFS1 … VFS3 (MIDI CC 20 … 22). With Stomp Banks, the top row is the live bank's (VFS6 … VFS8 in bank B), and the bank's letter shows beside the preset number.
 - The footswitches and knobs work as in Play while the screen is up. Leaving it any other way (the tuner, the Menu) turns it off, so you come back to Play.
 
 ### <img src="docs/assets/icons/midi-block.svg" width="28" height="28" align="top" alt=""> MIDI Block
@@ -477,7 +504,7 @@ One person chose every feature and decided how each should look, feel and behave
 
 ### <img src="docs/assets/icons/faq-presets.svg" width="28" height="28" align="top" alt=""> Will this break my presets?
 - **No.** Presets made on stock firmware open in HXtra.
-- A preset saved with snapshots 4–6 still loads on stock firmware, as snapshots 1–3.
+- A preset saved with snapshots 4–9 still loads on stock firmware, as snapshots 1–3, and on an HXtra build with six snapshots, as 1–6.
 - A preset that uses a block your build leaves out, such as the Metronome or a Noise Gate with Input Sidechain On, opens with no blocks on that build and on stock firmware. Don't save it there: it is still stored as it was, and opens again on a build with that feature.
 - A preset with 3 NAM blocks, saved on a build with 3 NAM slots, plays only 2 of them on a build with 2, the setup page's most: the third passes its input through, as any NAM block beyond a build's slots does. A build with `HX_NAM_SLOTS=3` ([build it yourself](docs/building.md)) plays all three again.
 - A preset with more than 8 blocks opens with no blocks on stock firmware and on older HXtra releases, and a serial or tail one plays as parallel there. HX Edit's exports and backups of these presets haven't been checked.
@@ -558,7 +585,7 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
-- With HX Edit connected, snapshots 4–6 can chop any block that differs from snapshots 1–3, which sounds like a buzz on a reverb. Each time HX Edit reads the preset, the HX Stomp briefly switches to 1–3 and back. Quit HX Edit completely (closing its window isn't enough) before playing on snapshots 4–6.
+- With HX Edit connected, snapshots 4–9 can chop any block that differs from snapshots 1–3, which sounds like a buzz on a reverb. Each time HX Edit reads the preset, the HX Stomp briefly switches to 1–3 and back. Quit HX Edit completely (closing its window isn't enough) before playing on snapshots 4–9.
 - A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). With Distortion Mix, each mono distortion block counts 1% more. To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
 - After loading a preset that's over the DSP limit (it loads empty), Path A Out acts as Main L/R until you change Path A Out (turn it away and back).
 - HX Stomp XL: opening the Command Center sometimes leaves the Home screen's preset number, name and snapshot icon showing under it ([#385](https://github.com/wisemandenny/hxtra/issues/385)).

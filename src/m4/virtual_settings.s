@@ -9,7 +9,9 @@
 @ setting moves one value a detent. A removed choice (REMOVED in its width byte, its numbers' mask in VIRT_REMOVED_TABLE) keeps its
 @ stored number, so the choices after it keep theirs: a stored removed number reads the default, a turn steps over it, and virt_set
 @ refuses it. GET_VALUE and the limits give stored numbers, as the menu paints the text and slider from them; only the turn's step
-@ counts knob positions. VIRT_REMOVED assembles that code only into a build that has one.
+@ counts knob positions. VIRT_REMOVED assembles that code only into a build that has one. An extra value on a stock setting's knob
+@ (EXTRA_COUNT of them) keeps its flag as a virtual setting on EXTRA_FLAG | the stock ID; patch_menu.py then owns the paint's reads
+@ of a slot's limits and value for virt_paint_limits and virt_paint_get.
 @ virt_globals wraps HX Edit's globals upload (0x56): a container the upload leaves as no int gets its record from before back.
 .syntax unified
 .thumb
@@ -25,6 +27,10 @@ virt_get:                           @ GET_VALUE(r0 ID, r1 out): {type, value} at
     blo 1f
     cmp r0, #VIRT_LAST
     bls 2f
+.if EXTRA_COUNT
+    tst r0, #EXTRA_FLAG             @ an extra value's flag
+    bne 2f
+.endif
 1:  ldr r12, =GET_STOCK
     bx r12
 2:  push {r4, lr}
@@ -119,7 +125,11 @@ virt_turn:                          @ the HXtra turn, from its cave: r0 view, r1
     mov r0, r4
     bl find
     movs r6, r0
+.if EXTRA_COUNT
+    beq.w turn_extra
+.else
     beq turn_stock
+.endif
     mov r1, sp
     bl fill
     movs r0, #INT
@@ -213,6 +223,85 @@ turn_stock:
     pop {r0-r3}
     ldr r12, =TURN_STUB
     bx r12
+.if EXTRA_COUNT
+turn_extra:                         @ a stock setting with an extra value: the knob steps over the stock values and the extra one; the
+    mov r0, r4                      @ extra one sets the flag and leaves the stock value, a stock one clears it and is stored as a stock
+    bl extra_value                  @ turn stores it
+    movs r7, r0
+    beq turn_stock
+    mov r0, r4
+    mov r1, sp
+    ldr r3, =LIMITS_STOCK
+    blx r3
+    str r7, [sp, #28]               @ max: the extra value
+    mov r0, r4
+    add r1, sp, #40
+    ldr r3, =GET_STOCK
+    blx r3
+    cmp r0, #0
+    blt turn_stock
+    ldr r0, [sp, #44]
+    str r0, [sp, #56]               @ the stock value
+    mov r0, r4
+    bl extra_flag
+    movs r6, r0
+    beq turn_stock
+    bl value
+    cbz r0, 1f
+    str r7, [sp, #44]               @ the flag set: the extra value is the current one
+1:  ldr r3, =SETTINGS_CTX
+    blx r3
+    sub sp, #16
+    add r1, sp, #64
+    str r1, [sp]                    @ out
+    movs r1, #0
+    str r1, [sp, #4]                @ class
+    movs r1, #1
+    str r1, [sp, #8]                @ how
+    add r1, sp, #16
+    add r2, sp, #56
+    mov r3, r5
+    ldr r12, =STEP_MATH
+    blx r12
+    add sp, #16
+    cmp r0, #0
+    blt turn_done
+    ldrb r0, [sp, #48]
+    ldrb r1, [sp, #40]
+    cmp r0, r1
+    bne turn_done
+    ldr r0, [sp, #52]
+    ldr r1, [sp, #44]
+    cmp r0, r1
+    beq turn_done
+    cmp r0, r7
+    blo 2f
+    mov r0, r6
+    movs r1, #1
+    bl store
+    b 4f
+2:  cmp r1, r7
+    bne 3f
+    mov r0, r6
+    movs r1, #0
+    bl store
+3:  ldr r0, [sp, #52]
+    ldr r1, [sp, #56]
+    cmp r0, r1
+    beq 4f
+    ldr r3, =SETTINGS_CTX
+    blx r3
+    mov r1, r4
+    add r2, sp, #48
+    movs r3, #1
+    ldr r12, =KNOB_SETTER
+    blx r12
+4:  ldr r0, [sp, #80]               @ the view
+    mov r1, r4
+    ldr r3, =CHANGED
+    blx r3
+    b turn_done
+.endif
 
 .thumb_func
 virt_click:                         @ the HXtra click, from its cave: r0 view, r1 slot, r2 table, r3 page; r4 the view
@@ -229,7 +318,26 @@ virt_click:                         @ the HXtra click, from its cave: r0 view, r
     add sp, #16
     ldr r12, =CLICK_DONE
     bx r12
-1:  pop {r5, r6, r7, lr}
+1:
+.if EXTRA_COUNT
+    ldr r2, [sp, #24]               @ the table
+    ldrh.w r6, [r2, r5, lsl #1]
+    mov r0, r6
+    bl extra_flag
+    movs r7, r0
+    beq 2f
+    bl value
+    cbz r0, 2f
+    mov r0, r7                      @ the extra value chosen: the flag cleared, and the stock reset sets the stock default
+    movs r1, #0
+    bl store
+    ldr r0, [sp, #16]               @ the view
+    mov r1, r6
+    ldr r3, =CHANGED
+    blx r3
+2:
+.endif
+    pop {r5, r6, r7, lr}
     pop {r0-r3}
     ldr r12, =CLICK_STUB
     bx r12
@@ -376,6 +484,60 @@ to_stored:                          @ r0 knob position, r1 mask -> r0 its stored
 3:  bx lr
 .endif
 
+.if EXTRA_COUNT
+.thumb_func
+virt_paint_limits:                  @ the slot paint's limits (r0 ID, r1 record): a stock setting with an extra value has it as its max
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    mov r5, r1
+    bl virt_limits
+    mov r6, r0
+    mov r0, r4
+    bl extra_value
+    cbz r0, 1f
+    str r0, [r5, #28]
+1:  mov r0, r6
+    pop {r4, r5, r6, pc}
+
+.thumb_func
+virt_paint_get:                     @ the slot paint's value (r0 ID, r1 out): the extra value while its flag is set
+    push {r3-r7, lr}
+    mov r4, r0
+    mov r5, r1
+    bl virt_get
+    mov r6, r0
+    cmp r0, #0
+    blt 1f
+    mov r0, r4
+    bl extra_value
+    movs r7, r0
+    beq 1f
+    mov r0, r4
+    bl extra_flag
+    cbz r0, 1f
+    bl value
+    cbz r0, 1f
+    str r7, [r5, #4]
+1:  mov r0, r6
+    pop {r3-r7, pc}
+
+extra_value:                        @ r0 stock ID -> r0 its extra value, or 0 for none
+    adr.w r1, extras
+    movs r2, #EXTRA_COUNT
+1:  ldrh r3, [r1]
+    cmp r3, r0
+    beq 2f
+    adds r1, #4
+    subs r2, #1
+    bne 1b
+    movs r0, #0
+    bx lr
+2:  ldrb r0, [r1, #2]
+    bx lr
+
+extra_flag:                         @ r0 stock ID -> r0 the table entry of its extra value's flag, or 0
+    orr r0, r0, #EXTRA_FLAG
+.endif
 find:                               @ r0 ID -> r0 its table entry, or 0
     adr.w r1, table
     movs r2, #VIRT_COUNT
@@ -557,6 +719,11 @@ table:
     VIRT_TABLE
 labels:
     VIRT_LABELS
+.if EXTRA_COUNT
+.p2align 1
+extras:
+    VIRT_EXTRAS
+.endif
 .ifdef VIRT_REMOVED
 .p2align 1
 removed_table:                      @ ID, mask of its removed choices' numbers: a line for each REMOVED setting
