@@ -6,9 +6,11 @@ import msgpack
 import pytest
 
 import features
+import numbox
 import patch_amp as pa
 import patch_menu as pm
 import setting_ids
+from features import gr, io_meter
 from firmware import branch_target, menu_entry0, reader, stock_e0
 
 pytestmark = pytest.mark.firmware
@@ -60,6 +62,13 @@ APP_CALLS = (0x28df3550, 0x28df35e8, 0x28e02344)            # the DSP app's para
 HOME_SHOW, HOME_PAINTS = 0x28dc9128, (0x28dc5964, 0x28dc58bc, 0x28db8554, 0x28d9615c, 0x28dc87cc)
 CHORD_SPAN, FS_SPAN = (0x28d96b24, 0x28d96b4c), (0x28dd2816, 0x28dd2846)
 
+# the paint variant: the boot ROM's widget library runs for real, all but its RTOS lock (lock, unlock, the lock's one-time set-up)
+WIDGET_LOCKS = (0x10003478, 0x10003484, 0x10003490)
+HOME_CTOR_CALL = 0x28d96c44                                 # boot main's Play view constructor call, with bpm's and gr's hooks
+HOME_PAINT_LIT, STOCK_HOME_PAINT = 0x28d96e28, 0x28dc8d38   # the Play view's paint (fb, view) as registered, and the stock one
+FB = 0x28d1ce98                                             # framebuffer 0: 320 columns of 240 pixels, bottom-up
+PAINTS = 3
+
 
 @pytest.fixture(scope='module')
 def image():
@@ -105,7 +114,9 @@ class Unit:
             self._place(va, e0[poff:poff + slen])
             if va <= ROM_LIST_INIT < va + slen:
                 self.code.append((va, va + slen))
+                self.rom = (va, e0[poff:poff + slen])
         m.load(ROM_LIST_INIT, self.read(ROM_LIST_INIT, 6))
+        self.regions = []
         self.phase, self.setting, self.failure, self.stopped = 'set-up', None, None, False
         self.pins = []
         self.writes, self.calls, self.applied, self.job_items, self.us = [], [], [], 0, 0
@@ -153,7 +164,12 @@ class Unit:
 
     def _written(self, uc, access, addr, size, value, _):
         if self.watching:
-            self.writes.append((self.setting, addr, size, value, self.m.reg('pc'), self.m.reg('lr')))
+            self.writes.append((self.doing(), addr, size, value, self.m.reg('pc'), self.m.reg('lr')))
+
+    def doing(self):
+        if self.phase != 'upload':
+            return self.phase
+        return f're-applying setting {self.setting:#x}' if self.setting is not None else "in the handler's copy"
 
     def _walk_load(self, uc, addr, size, _):
         self.calls.append(self.m.reg('r3'))
@@ -181,7 +197,10 @@ class Unit:
         return bool(fn & 1) and any(lo <= fn & ~1 < hi for lo, hi in self.code)
 
     def name(self, node):
-        return f'node {node:#x} ({NODES[node]})' if node in NODES else f'node {node:#x}'
+        if node in NODES:
+            return f'node {node:#x} ({NODES[node]})'
+        inside = next((f'{label} +{node - lo:#x}' for lo, hi, label in self.regions if lo <= node < hi), None)
+        return f'node {node:#x} ({inside})' if inside else f'node {node:#x}'
 
     def fail(self, what):
         if self.failure is None:
@@ -243,6 +262,16 @@ class Unit:
             return True
         return False
 
+    def guarded(self, what, fn, *args):
+        """fn(args) with the listener heads and nodes watched: a write to them fails the test, with where it came from."""
+        before, self.writes, self.watching = self.snapshot(), [], True
+        r0 = self.call(what, fn, *args)
+        self.watching = False
+        if self.snapshot() != before or self.writes:
+            self.fail(f'{what} wrote listener memory: ' + '; '.join(
+                f'[{a:#x}] = {v:#x} ({n} B) at pc {pc:#x}, lr {lr:#x}, {w}' for w, a, n, v, pc, lr in self.writes))
+        return r0
+
     def call(self, what, fn, *args):
         self.unmapped, self.stopped = None, False
         try:
@@ -289,6 +318,7 @@ class Unit:
     def boot(self):
         """The lists at Home after boot: the heads; the chord listener, the footswitch handler and the Play view; the settings job."""
         m = self.m
+        self.construct()
         for c in range(CLASSES):
             self.call('list set-up', LIST_INIT, HEADS + 8 * c)
         self.span("boot main's chord listener", *CHORD_SPAN, r4=0)
@@ -305,6 +335,9 @@ class Unit:
                 break
         else:
             raise AssertionError(f'the settings job never ended: {self.job_items} items, index {m.u32(JOB_INDEX)}')
+
+    def construct(self):
+        """The Play view's constructor: not run here, as its show's paints are stubs."""
 
     def record(self, pid):
         return struct.unpack('<BxxxI', self.m.read(RECORDS + RECORD * pid + 8, 8))
@@ -338,16 +371,9 @@ class Unit:
         target = branch_target(UPLOAD_CALL, self.read(UPLOAD_CALL, 4))
         assert target == self.modules['src/m4/virtual_settings.s']['virt_globals'] & ~1, 'the call goes to virt_globals'
         m.write(RX_BUFFER, blob)
-        self.phase, self.setting, self.watching = 'upload', None, True
-        before = self.snapshot()
-        r0 = self.call('the upload', target, RX_BUFFER, len(blob), UPLOAD_HOW)
-        self.watching = False
+        self.phase, self.setting = 'upload', None
+        r0 = self.guarded('the upload', target, RX_BUFFER, len(blob), UPLOAD_HOW)
         self.audit('after the upload')
-        if self.snapshot() != before or self.writes:
-            self.fail('the upload wrote listener memory: ' + '; '.join(
-                f'[{a:#x}] = {v:#x} ({n} B) at pc {pc:#x}, lr {lr:#x}, '
-                + (f're-applying setting {s:#x}' if s is not None else "in the handler's copy")
-                for s, a, n, v, pc, lr in self.writes))
         self.phase = 'after the upload'
         for n in range(1, TICKS_AFTER + 1):
             self.tick()
@@ -364,6 +390,59 @@ class Unit:
         walked = ', '.join(self.name(n) for n in self.calls[-8:])
         return (f'{self.failure}; list 1: {[self.name(n) for n in self.members(1)]}; the last walk called: {walked}; '
                 f'{len(self.applied)} settings went to the DSP model')
+
+
+class Painted(Unit):
+    """Unit with the Play view constructed and painted through every HXtra hook on its paint, numbox.s and the boot ROM's widget
+    library running for real; the boxes' headers are watched outside the paints, and the lists after each paint."""
+
+    def __init__(self, m4emu, image):
+        super().__init__(m4emu, image)
+        m = self.m
+        m.load(*self.rom)
+        for fn in WIDGET_LOCKS:
+            m.stub(fn, lambda m: m.reg('r0', 0))
+        m.stub(STOCK_HOME_PAINT)
+        io_box, size = self.modules[io_meter.MODULE]['nbox'], numbox.size(*io_meter.NUM_BOX)
+        self.boxes = {'I/O Number input box': io_box, 'I/O Number output box': io_box + size,
+                      'GR box': self.modules[gr.MODULE]['nbox']}
+        self.shapes, self.box_writes, self.painting = {}, [], False
+        for label, box in self.boxes.items():
+            self.shapes[box] = m.read(box + numbox.FIELDS['W'], 8)
+            w, h = struct.unpack('<2I', self.shapes[box])
+            self.regions.append((box, box + numbox.size(w, h), label))
+            m.uc.hook_add(m4emu.unicorn.UC_HOOK_MEM_WRITE, self._box_written, begin=box, end=box + numbox.HEAD - 1)
+
+    def _box_written(self, uc, access, addr, size, value, _):
+        if not self.painting:
+            self.box_writes.append((self.doing(), addr, size, value, self.m.reg('pc'), self.m.reg('lr')))
+
+    def construct(self):
+        target = branch_target(HOME_CTOR_CALL, self.read(HOME_CTOR_CALL, 4))
+        self.call("the Play view's constructor, as boot main calls it", target, HOME)
+
+    def paint(self, label):
+        self.phase, self.painting = label, True
+        self.guarded('the Home paint', self.m.u32(HOME_PAINT_LIT), FB, HOME)
+        self.painting = False
+        self.audit(f'after {label}')
+        self.check_boxes(f'after {label}')
+
+    def check_boxes(self, where):
+        """Each box keeps its size and, once made, its widget's pointer to its own state at +0x5c; only a paint writes a header."""
+        m = self.m
+        for label, box in self.boxes.items():
+            state = m.u32(box + numbox.FIELDS['WIDGET'] + 0x2c)
+            if m.read(box + numbox.FIELDS['W'], 8) != self.shapes[box]:
+                self.fail(f'{where}: the {label} at {box:#x} has another size')
+            elif m.u32(box + numbox.FIELDS['MADE']) and state != box + numbox.FIELDS['NODE']:
+                self.fail(f"{where}: the {label}'s widget points at {state:#x}, not its own state {box + numbox.FIELDS['NODE']:#x}")
+        for w, a, n, v, pc, lr in self.box_writes[:1]:
+            self.fail(f'{where}: {self.name(a)} written outside a paint: {v:#x} ({n} B) at pc {pc:#x}, lr {lr:#x}, {w}')
+
+    def box_state(self, label):
+        box = self.boxes[label]
+        return self.m.u32(box + numbox.FIELDS['MADE']), self.m.u32(box + numbox.FIELDS['DRAWN'])
 
 
 def test_freeze56_the_class3_job_is_boot_mains_and_gates_the_write():
@@ -405,4 +484,28 @@ def test_freeze56_globals_write_then_view_press(m4emu, image, monkeypatch):
     assert r0 == 0, f'the handler returned {r0:#x}: not the write the unit took'
     for pid in (TEMPO, 109, 113):
         assert u.record(pid) == records[pid], f'setting {pid} as the write has it'
+    assert u.calls == [CHORD, FS_OBJ, HOME_NODE], u.report()
+
+
+def test_freeze56_numbox_paints_around_the_write_then_view_press(m4emu, image, monkeypatch):
+    """Home paints with I/O Meters Both and Number Live make and draw the two number boxes; the write turns both Off, and the
+    Home paints after it give the boxes back; then VIEW. Every HXtra hook on the Play view's paint runs, the stock paint does not."""
+    monkeypatch.setattr(m4emu, 'STEPS', 20_000_000)
+    u = Painted(m4emu, image)
+    u.boot()
+    assert u.failure is None, u.report()
+    blob, _ = u.prep()
+    for n in range(1, PAINTS + 1):
+        u.paint(f'Home paint {n} before the write')
+    assert u.failure is None, u.report()
+    numbers = ('I/O Number input box', 'I/O Number output box')
+    assert [u.box_state(b) for b in numbers] == [(1, 1), (1, 1)], 'both boxes made and drawn before the write'
+    u.upload(blob)
+    for n in range(1, PAINTS + 1):
+        u.paint(f'Home paint {n} after the write')
+    assert u.failure is None, u.report()
+    assert [u.box_state(b) for b in numbers] == [(1, 0), (1, 0)], 'both boxes given back after it'
+    u.press_view()
+    u.check_boxes('after the VIEW press')
+    assert u.failure is None, u.report()
     assert u.calls == [CHORD, FS_OBJ, HOME_NODE], u.report()
