@@ -35,7 +35,7 @@ JOB_NODE, JOB_START = 0x2812d288, 0x28d973c8                # boot main's settin
 JOB_DONE, JOB_INDEX = 0x2812d284, 0x2812d2a4
 READY = 0x28128a6d                                          # boot main sets it once the views are up; the job steps only then
 NODES = {CHORD: 'chord listener', FS_OBJ: 'footswitch handler', HOME_NODE: 'Play view', JOB_NODE: 'boot settings job',
-         FS_OBJ + 0x1c: 'footswitch tick', HOME + 8: 'Play view, class 2'}
+         FS_OBJ + 0x1c: 'footswitch tick', HOME + 8: 'Play view, class 2', HOME + 0x40: 'Play view tick'}
 
 RECORDS, RECORD, MAIN_IDS, TEMPO = 0x2845ee9c, 40, 0x89, 15  # the main store: {type, value} at +8 of each 40-byte record
 SETTER, RESET = 0x28e1f8f4, 0x28e20328
@@ -320,10 +320,10 @@ class Unit:
     def boot(self):
         """The lists at Home after boot: the heads; the chord listener, the footswitch handler and the Play view; the settings job."""
         m = self.m
-        self.construct()
         for c in range(CLASSES):
             self.call('list set-up', LIST_INIT, HEADS + 8 * c)
         self.span("boot main's chord listener", *CHORD_SPAN, r4=0)
+        self.construct()
         self.span('the footswitch handler turned on', *FS_SPAN, r4=FS_OBJ)
         m.stub(m.u32(FS_OBJ + 0x24))
         self.call('the Play view shown', HOME_SHOW, 0, 1, HOME)
@@ -339,7 +339,7 @@ class Unit:
             raise AssertionError(f'the settings job never ended: {self.job_items} items, index {m.u32(JOB_INDEX)}')
 
     def construct(self):
-        """The Play view's constructor: not run here, as its show's paints are stubs."""
+        """The Play view's constructor, which ends by adding its tick (class 3): not run here, as its show's paints are stubs."""
 
     def record(self, pid):
         return struct.unpack('<BxxxI', self.m.read(RECORDS + RECORD * pid + 8, 8))
