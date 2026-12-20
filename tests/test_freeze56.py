@@ -54,6 +54,7 @@ NO_OPS = {   # veneers into the boot ROM's RTOS: one task here, so locks, signal
     0x28e24a90: 'critical section start', 0x28e249a8: 'critical section end', 0x28e24ac0: 'semaphore give',
     0x28e24960: 'semaphore give', 0x28e24c58: 'sleep'}
 MEMCPY, MEMSET, CLOCK = 0x28e24c78, 0x28e24b78, 0x28da6458
+PIN_WRITE = 0x28da35bc                                      # GPIO set/clear (port, pin, level): setting 2's re-apply drives a pin
 APPLY, JOB_APPLY, JOB_HOOKUP = 0x28e04ea8, 0x28e04f04, 0x28e1eac0
 APP_CALLS = (0x28df3550, 0x28df35e8, 0x28e02344)            # the DSP app's parameter lookup and sets, for the I/O and 0xbe stores
 HOME_SHOW, HOME_PAINTS = 0x28dc9128, (0x28dc5964, 0x28dc58bc, 0x28db8554, 0x28d9615c, 0x28dc87cc)
@@ -106,6 +107,7 @@ class Unit:
                 self.code.append((va, va + slen))
         m.load(ROM_LIST_INIT, self.read(ROM_LIST_INIT, 6))
         self.phase, self.setting, self.failure, self.stopped = 'set-up', None, None, False
+        self.pins = []
         self.writes, self.calls, self.applied, self.job_items, self.us = [], [], [], 0, 0
         self.blocks, self.unmapped, self.watching = collections.deque(maxlen=12), None, False
         uc, const = m.uc, m4emu.unicorn
@@ -121,6 +123,7 @@ class Unit:
         m.stub(MEMCPY, lambda m: m.write(m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))))
         m.stub(MEMSET, lambda m: m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2')))
         m.stub(CLOCK, self._clock)
+        m.stub(PIN_WRITE, lambda m: self.pins.append((m.reg('r0'), m.reg('r1'), m.reg('r2'))))
         m.stub(APPLY, lambda m: (self.applied.append(m.reg('r1')), m.reg('r0', 0)))
         m.stub(JOB_APPLY, self._job_apply)
         m.stub(JOB_HOOKUP)
