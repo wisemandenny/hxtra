@@ -29,6 +29,8 @@ NODE_BYTES = 0x1c
 
 CHORD = 0x2812d018                                          # boot main's chord listener, class 1
 FS_OBJ = 0x28128a80                                         # the footswitch handler: its class-1 node, its class-3 tick's at +0x1c
+FS_FUNCTIONS = 0x28128a74                                   # footswitch k's function byte at +2k; FS1..FS6's end at FS_OBJ
+LIST_CODE = ((0x28db95e8, 0x28db96c8), (0x28db9c84, 0x28db9cec))  # register, unregister, unlink, insert, append
 HOME = 0x2812a05c                                           # the Play view's bottom half: class-2 node at +8, class-1 at +0x24
 HOME_NODE = HOME + 0x24
 JOB_NODE, JOB_START = 0x2812d288, 0x28d973c8                # boot main's settings job, class 3, a setting every 5th tick
@@ -48,6 +50,7 @@ TOUCHED = ('long_press.fs6_function', 'more_blocks.enabled', 'more_snapshots.ban
 
 VIEW_PRESS, TICK = bytes([1, 5, 0, 0, 1, 0, 0, 0]), bytes([3, 0, 0, 0, 0, 0, 0, 0])
 EVENT, CONTEXT, APP = 0x28f40000, 0x28f41000, 0x28f42000
+NOTE, RET0, RET0_CELL = 0x28f43000, 0x28f43080, 0x28f43084     # a notification; movs r0, #0; bx lr; a pointer to it
 BOOT_JOB_ITEMS, TICKS_AFTER = 4, 10
 
 NO_OPS = {   # veneers into the boot ROM's RTOS: one task here, so locks, signals and sleeps do nothing
@@ -58,6 +61,9 @@ NO_OPS = {   # veneers into the boot ROM's RTOS: one task here, so locks, signal
 MEMCPY, MEMSET, CLOCK = 0x28e24c78, 0x28e24b78, 0x28da6458
 PIN_WRITE = 0x28da35bc                                      # GPIO set/clear (port, pin, level): setting 2's re-apply drives a pin
 APPLY, JOB_APPLY, JOB_HOOKUP = 0x28e04ea8, 0x28e04f04, 0x28e1eac0
+FS_FN_OBJ, FS_FN_INIT_LIT, FS_FN_BOOT_LIT = FS_FUNCTIONS - 4, 0x28dd55b8, 0x28d96d30   # its handler at +0, as the init stores it
+XL_SWITCHES = {0x81: 0, 0x82: 8, 0x83: 9}  # the HX Stomp XL's TAP, FS7, FS8 Function as the unit holds them; slots 7..9 here
+TAIL_R0 = bytes.fromhex('03681847')                         # ldr r3, [r0]; bx r3: an object's handler, as the fan-out calls it
 DSP_SET = 0x28e04a2c                                        # a main setting to the DSP model; it fails -0x2c unless the DSP app runs
 DSP_PATHS = 0x28e001c0                                      # setting 30's value 0 walks the DSP app's paths; the fake context has none
 APP_CALLS = (0x28df3550, 0x28df35e8, 0x28e02344)            # the DSP app's parameter lookup and sets, for the I/O and 0xbe stores
@@ -120,7 +126,7 @@ class Unit:
         m.load(ROM_LIST_INIT, self.read(ROM_LIST_INIT, 6))
         self.regions = []
         self.phase, self.setting, self.failure, self.stopped = 'set-up', None, None, False
-        self.pins = []
+        self.pins, self.failures, self.fs_writes, self.fs_armed = [], [], [], False
         self.writes, self.calls, self.applied, self.job_items, self.us = [], [], [], 0, 0
         self.blocks, self.unmapped, self.watching = collections.deque(maxlen=12), None, False
         uc, const = m.uc, m4emu.unicorn
@@ -131,13 +137,16 @@ class Unit:
         uc.hook_add(const.UC_HOOK_CODE, self._walk_load, begin=WALK_LOAD, end=WALK_LOAD)
         uc.hook_add(const.UC_HOOK_CODE, self._walk_call, begin=WALK_CALL, end=WALK_CALL)
         uc.hook_add(const.UC_HOOK_CODE, self._setter, begin=SETTER, end=SETTER)
+        uc.hook_add(const.UC_HOOK_MEM_WRITE, self._fs_written, begin=FS_FUNCTIONS, end=FS_OBJ + NODE_BYTES - 1)
         for fn in NO_OPS:
             m.stub(fn, lambda m: m.reg('r0', 0))
         m.stub(MEMCPY, lambda m: m.write(m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))))
         m.stub(MEMSET, lambda m: m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2')))
         m.stub(CLOCK, self._clock)
         m.stub(PIN_WRITE, lambda m: self.pins.append((m.reg('r0'), m.reg('r1'), m.reg('r2'))))
-        m.stub(APPLY, lambda m: (self.applied.append(m.reg('r1')), m.reg('r0', 0)))
+        m.load(RET0, bytes.fromhex('00207047'))
+        m.u32(RET0_CELL, RET0 | 1)
+        m.stub(APPLY, self._notify, code=TAIL_R0)
         m.stub(DSP_SET, lambda m: (self.applied.append(m.reg('r1')), m.reg('r0', 0)))
         m.stub(DSP_PATHS, lambda m: (self.applied.append(self.setting), m.reg('r0', 0)))
         m.stub(JOB_APPLY, self._job_apply)
@@ -207,8 +216,33 @@ class Unit:
         return f'node {node:#x} ({inside})' if inside else f'node {node:#x}'
 
     def fail(self, what):
-        if self.failure is None:
-            self.failure = f'{self.phase}: {what} (boot job index {self.m.u32(JOB_INDEX)})'
+        self.failures.append(f'{self.phase}: {what} (boot job index {self.m.u32(JOB_INDEX)})')
+        self.failure = self.failure or self.failures[-1]
+
+    def _notify(self, m):
+        """The notify (setter, ID, record): its queue and fan-out cut to the fan-out's call at 0x28d94f52, the footswitch functions'
+        handler with the message 0x28e05574 builds; only during the upload, as the unit's lists were whole before it."""
+        pid, rec = m.reg('r1'), m.reg('r2')
+        self.applied.append(pid)
+        if self.phase != 'upload':
+            m.reg('r0', RET0_CELL)
+            return
+        kind, word = struct.unpack('<BxxxI', m.read(rec, 8))
+        value = word if kind in (2, 3) else word & 0xff if kind == 1 else 0
+        m.write(NOTE, struct.pack('<IHHHBI', 0, 0x1909, 0, pid, kind, value).ljust(0x58, b'\0'))
+        m.reg('r0', FS_FN_OBJ)
+        m.reg('r1', NOTE)
+
+    def _fs_written(self, uc, access, addr, size, value, _):
+        """After boot, every footswitch function store; one into the footswitch handler's node fails unless list code made it."""
+        if not self.fs_armed:
+            return
+        m = self.m
+        pc, lr, old = m.reg('pc'), m.reg('lr'), int.from_bytes(m.read(addr, size), 'little')
+        self.fs_writes.append((self.doing(), addr, size, value, old, pc, lr))
+        if addr + size > FS_OBJ and not any(lo <= pc < hi for lo, hi in LIST_CODE):
+            self.fail(f'a store past the footswitch functions: {self.name(FS_OBJ)} +{addr - FS_OBJ:#x} = {value:#x} over {old:#x} '
+                      f'({size} B, slot {(addr - FS_FUNCTIONS) // 2}) at pc {pc:#x}, lr {lr:#x}, {self.doing()}')
 
     def broken(self):
         """The first fault in the seven lists, or None."""
@@ -283,6 +317,9 @@ class Unit:
         except (AssertionError, self.emu.unicorn.UcError) as e:
             if self.stopped or self.walked_through_zero():
                 return None
+            if self.failure:
+                self.fail(self.context(what, e))
+                return None
             raise AssertionError(self.context(what, e)) from None
 
     def _emulate(self, what, start, end):
@@ -292,6 +329,10 @@ class Unit:
             m.uc.emu_start(start | 1, end, count=self.emu.STEPS)
         except self.emu.unicorn.UcError as e:
             if self.walked_through_zero():
+                return
+            if self.failure:
+                self.fail(self.context(what, e))
+                self.stopped = True
                 return
             raise AssertionError(self.context(what, e)) from None
         if self.stopped:
@@ -324,6 +365,8 @@ class Unit:
         m = self.m
         for c in range(CLASSES):
             self.call('list set-up', LIST_INIT, HEADS + 8 * c)
+        assert m.u32(FS_FN_BOOT_LIT) == FS_FN_OBJ, "boot main's footswitch functions"
+        m.u32(FS_FN_OBJ, m.u32(FS_FN_INIT_LIT))     # the init's slot set-up reads controllers this harness leaves empty
         self.span("boot main's chord listener", *CHORD_SPAN, r4=0)
         self.construct()
         self.span('the footswitch handler turned on', *FS_SPAN, r4=FS_OBJ)
@@ -339,6 +382,7 @@ class Unit:
                 break
         else:
             raise AssertionError(f'the settings job never ended: {self.job_items} items, index {m.u32(JOB_INDEX)}')
+        self.fs_armed = True
 
     def construct(self):
         """The Play view's constructor, which ends by adding its tick (class 3): not run here, as its show's paints are stubs."""
@@ -355,6 +399,8 @@ class Unit:
         m = self.m
         self.phase = 'prep'
         assert self.call('the Global Settings reset', RESET) < 0x80000000
+        for pid, value in XL_SWITCHES.items():
+            m.u32(RECORDS + RECORD * pid + 12, value)
         for name in TOUCHED:
             self.virt_set(name, SETTINGS[name].default)
         for name, label in PREP.items():
@@ -392,8 +438,10 @@ class Unit:
 
     def report(self):
         walked = ', '.join(self.name(n) for n in self.calls[-8:])
-        return (f'{self.failure}; list 1: {[self.name(n) for n in self.members(1)]}; the last walk called: {walked}; '
-                f'{len(self.applied)} settings went to the DSP model')
+        then = ''.join(f'; then {f}' for f in self.failures[1:4])
+        stores = ', '.join(f'[{a:#x}] {o:#x}->{v:#x} at pc {pc:#x} ({w})' for w, a, n, v, o, pc, lr in self.fs_writes[:12])
+        return (f'{self.failure}{then}; list 1: {[self.name(n) for n in self.members(1)]}; the last walk called: {walked}; '
+                f'footswitch function stores: {stores or "none"}; {len(self.applied)} settings went to the DSP model')
 
 
 class Painted(Unit):
@@ -476,7 +524,8 @@ def test_freeze56_view_press_walks_the_home_listeners(m4emu, image):
 
 
 def test_freeze56_globals_write_then_view_press(m4emu, image, monkeypatch):
-    """The write the unit took (tempo, Breathing Line Views Both -> Home, I/O Meters and Number -> Off), then VIEW."""
+    """The write the unit took (tempo, Breathing Line Views Both -> Home, I/O Meters and Number -> Off; 129..131 as it holds them),
+    then VIEW."""
     monkeypatch.setattr(m4emu, 'STEPS', 20_000_000)
     u = Unit(m4emu, image)
     u.boot()
