@@ -58,6 +58,7 @@ NO_OPS = {   # veneers into the boot ROM's RTOS: one task here, so locks, signal
 MEMCPY, MEMSET, CLOCK = 0x28e24c78, 0x28e24b78, 0x28da6458
 PIN_WRITE = 0x28da35bc                                      # GPIO set/clear (port, pin, level): setting 2's re-apply drives a pin
 APPLY, JOB_APPLY, JOB_HOOKUP = 0x28e04ea8, 0x28e04f04, 0x28e1eac0
+DSP_SET = 0x28e04a2c                                        # a main setting to the DSP model; it fails -0x2c unless the DSP app runs
 APP_CALLS = (0x28df3550, 0x28df35e8, 0x28e02344)            # the DSP app's parameter lookup and sets, for the I/O and 0xbe stores
 HOME_SHOW, HOME_PAINTS = 0x28dc9128, (0x28dc5964, 0x28dc58bc, 0x28db8554, 0x28d9615c, 0x28dc87cc)
 CHORD_SPAN, FS_SPAN = (0x28d96b24, 0x28d96b4c), (0x28dd2816, 0x28dd2846)
@@ -136,6 +137,7 @@ class Unit:
         m.stub(CLOCK, self._clock)
         m.stub(PIN_WRITE, lambda m: self.pins.append((m.reg('r0'), m.reg('r1'), m.reg('r2'))))
         m.stub(APPLY, lambda m: (self.applied.append(m.reg('r1')), m.reg('r0', 0)))
+        m.stub(DSP_SET, lambda m: (self.applied.append(m.reg('r1')), m.reg('r0', 0)))
         m.stub(JOB_APPLY, self._job_apply)
         m.stub(JOB_HOOKUP)
         for fn in APP_CALLS + HOME_PAINTS:
