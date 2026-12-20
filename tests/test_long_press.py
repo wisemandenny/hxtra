@@ -41,6 +41,14 @@ IS_LOOPER, IS_SHUFFLING_LOOPER = 0x28de778c, 0x28de779c
 LOOPERS = (504, 505, 570, 571, 616, 617)    # 1 Switch Looper mono/stereo, Shuffling Looper's two pairs
 INFO_SIZE = 0x34
 NODES = 0x28630000
+STOCK_TOGGLE, LED_REFRESH, HOME_GET, LAYOUT, HOME = 0x28dd10c0, 0x28dd0b3c, 0x28d960f4, 0x28dc87cc, 0x28470000
+BANK_NEXT = 9
+FIRST_NODE, LOOPER_FIRST, CUSTOM_RING, CUSTOM_LABEL = 0x28dd71e4, 0x28dd7270, 0x28dd81ec, 0x28dd7fc0
+CATEGORY, RING_COLOUR, NAME_COPY = 0x28e0f0ec, 0x28db7e1c, 0x28e0ee1c
+PARAMETER_NAME, SETTING_NAME, MEMCPY = 0x28e11338, 0x28d976c8, 0x28e24c78
+STOCK_NODE, COLOURS = 0x28640000, 0x28650000
+MANAGER_GET, MANAGER, SNAPSHOT_EDITS = 0x28d960a4, 0x28660000, 73     # the snapshot manager: records at +0xc, 0x260 each
+FILL, TEXT, REDRAW, FB = 0x100017e8, 0x28db7aa4, 0x28db8508, 0x28660000
 COMMAND_CENTER, COMMAND_TYPE, COMMAND_PARAM, CC = 0x28d96094, 0x28de6634, 0x28de671c, 0x281252b8
 TAP_COMMAND, SNAPSHOT, LOOPER = 9, 15, 16
 COMMAND_HOLD = 0x28dd1e18           # the stock hold's Command Center check, footswitch function 2's row
@@ -73,6 +81,7 @@ class Handler:
         self.m.stub(TONE_OF, lambda m: m.reg('r0', TONE))
         self.m.stub(GET_BYPASS, self._get_bypass)
         self.m.stub(CONTROL, lambda m: self.order.append(('control', m.reg('r0'), m.reg('r1'), m.reg('r2'), m.reg('r3'))))
+        self.lists = {8: []}                            # controller -> its assigned nodes, head first
         for i in range(64):
             self.node(i)
         for k in range(5):
@@ -90,6 +99,28 @@ class Handler:
         self.m.stub(BLOCK_INFO, self._block_info)
         self.m.stub(IS_LOOPER, lambda m: m.reg('r0', int(m.reg('r0') in (504, 505))))
         self.m.stub(IS_SHUFFLING_LOOPER, lambda m: m.reg('r0', int(m.reg('r0') in (570, 571, 616, 617))))
+        for fn in (STOCK_TOGGLE, LED_REFRESH, LAYOUT):
+            self.m.stub(fn)
+        self.m.stub(HOME_GET, lambda m: m.reg('r0', HOME))
+        self.m.stub(FIRST_NODE, lambda m: m.reg('r0', STOCK_NODE + m.reg('r1')))
+        for fn in (LOOPER_FIRST, CUSTOM_LABEL):
+            self.m.stub(fn, lambda m: m.reg('r0', 0x70 + m.reg('r1')))
+        self.m.stub(CUSTOM_RING, lambda m: m.reg('r0', 0x800000 + m.reg('r1')))
+        self.categories = {}                            # block -> category
+        self.m.stub(CATEGORY, self._category)
+        self.m.stub(RING_COLOUR, lambda m: (self.order.append(('colour', m.reg('r0'), m.reg('r1'))),
+                                            m.write(COLOURS, bytes([m.reg('r0'), m.reg('r1'), 0x5a])), m.reg('r0', COLOURS)))
+        self.m.stub(NAME_COPY, self._name)
+        self.parameters = {}                            # (block, the parameter's three fields) -> its name
+        self.m.stub(PARAMETER_NAME, self._parameter_name)
+        self.m.stub(SETTING_NAME, lambda m: (m.write(m.reg('r1'), f'SETTING {m.reg("r0")}'.encode() + b'\0'), m.reg('r0', 0)))
+        self.m.stub(MEMCPY, lambda m: m.write(m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))))
+        self.m.stub(MANAGER_GET, lambda m: m.reg('r0', MANAGER))
+        self.drawn = []                                 # ('fill', x, y, w, h, colour) and ('text', letter, x, y, font, colour)
+        self.m.stub(FILL, lambda m: self.drawn.append(('fill', m.reg('r1'), m.reg('r2'), m.reg('r3'), *m.stack_args(3))))
+        self.m.stub(TEXT, lambda m: self.drawn.append(('text', m.read(m.reg('r1'), m.reg('r2')).decode(), m.reg('r3'),
+                                                       *m.stack_args(5))))
+        self.m.stub(REDRAW)
         self.m.stub(COMMAND_CENTER, lambda m: m.reg('r0', CC))
         self.m.stub(COMMAND_TYPE, lambda m: m.reg('r0', m.read(m.reg('r0') + m.reg('r1') + 0x74, 1)[0]))
         self.m.stub(COMMAND_PARAM, lambda m: m.reg('r0', m.read(m.reg('r0') + 7 * m.reg('r1') + m.reg('r2') + 0x81, 1)[0]))
@@ -122,6 +153,28 @@ class Handler:
         self.m.call(CODE + self.sym['midi_run'], item)
         assert [o for o in self.order if o[0] == 'uncrit'] == [('uncrit', CRIT_STATE)] * self.order.count(('crit',))
         return [o for o in self.order if o[0] in ('get', 'control')]
+
+    def _category(self, m):
+        assert (m.reg('r0'), m.reg('r2')) == (TONE, 1)
+        m.u8(m.reg('r3'), self.categories.get(m.reg('r1'), 0))
+
+    def _parameter_name(self, m):
+        """0x28e11338(tone, block, &parameter, &out, 0, 0): the parameter's name at +0x14, as the stock Controller Assign reads it."""
+        assert m.reg('r0') == TONE and list(m.stack_args(2)) == [0, 0]
+        at = m.reg('r2')
+        key = (m.reg('r1'), *struct.unpack('<IIB', m.read(at, 9)))
+        if key not in self.parameters:
+            m.reg('r0', -1)
+            return
+        m.write(at + 0x14, self.parameters[key].encode() + b'\0')
+        m.reg('r0', 0)
+
+    def _name(self, m):
+        """The browser entry's name: the info's +0xc is where _block_info put the block's model ID."""
+        entry, out, size = m.reg('r0'), m.reg('r1'), m.reg('r2')
+        assert size == 0x11
+        model = struct.unpack('<H', m.read(entry - 0xc + 1, 2))[0]
+        m.write(out, f'MODEL {model}'.encode() + b'\0')
 
     def command(self, k, kind, *params):
         """Footswitch k's Command Center slot (k + 6): its type, and its parameters from p 1 (Behavior for Snpsht and Looper)."""
@@ -184,14 +237,42 @@ class Handler:
             m.u8(m.reg('r2'), self.bypassed[m.reg('r1')])
         m.reg('r0', 0)
 
-    def node(self, i, kind=None, controller=8, cc=0, block=0):
-        """Controller node i: free (kind None), or kind 2 a bypass assignment of block to controller (8 MIDI CC) at cc."""
+    def node(self, i, kind=None, controller=8, cc=0, block=0, parameter=(0, 0, 0)):
+        """Controller node i: free (kind None), or an assignment to controller (8 MIDI CC) at cc: kind 2 block's bypass, 0 a parameter
+        of block (parameter: the node's +0x30, +0x34 and +0x38), 1 a setting (its ID at +0x30). An assignment goes to the head of its
+        controller's list, as the stock links one."""
         at = CONTROLLERS + 0xac + 0x48 * i
         self.m.u8(at + 0x44, 0x40 if kind is None else 0)
         self.m.u8(at + 0x28, kind or 0)
         self.m.u8(at + 0x10, controller)
         self.m.u32(at + 0x14, cc)
         self.m.u32(at + 0x2c, block)
+        self.m.u32(at + 0x30, parameter[0])
+        self.m.u32(at + 0x34, parameter[1])
+        self.m.u8(at + 0x38, parameter[2])
+        for nodes in self.lists.values():
+            if i in nodes:
+                nodes.remove(i)
+        if kind is not None:
+            self.lists.setdefault(controller, []).insert(0, i)
+        for c, nodes in self.lists.items():
+            head = CONTROLLERS + 8 * c + 0xc
+            chain = [head] + [CONTROLLERS + 0xac + 0x48 * n for n in nodes] + [head]
+            for a, b in zip(chain, chain[1:]):
+                self.m.u32(a, b)
+                self.m.u32(b + 4, a)
+
+    def entries(self, current, records):
+        """The snapshot manager on snapshot current, records[i] snapshot i's controller entries: (node index, lit), 7 bytes each."""
+        count = max(len(r) for r in records)
+        self.m.u8(MANAGER + 0x741, count)
+        self.m.u8(MANAGER + 0x743, current)
+        for i, record in enumerate(records):
+            for j, (node, lit) in enumerate(record):
+                self.m.write(MANAGER + 0xc + 0x260 * i + 0x28 + 7 * j, bytes([node, 0, 0, 0, 0, 0, lit]))
+
+    def entry_lit(self, i, j):
+        return self.m.read(MANAGER + 0xc + 0x260 * i + 0x28 + 7 * j + 6, 1)[0]
 
     def hold(self, code):
         self.order.clear()
@@ -241,22 +322,22 @@ def h(m4emu):
 def test_hold_settings():
     assert long_press.SETTINGS[:5] == long_press.HOLDS
     for n, s in zip((1, 2, 3, 4, 5), long_press.HOLDS):
-        assert (s.key, s.label, s.default) == (f'fs{n}', f'Function\nFS{n} Hold'.encode(), n + 3), 'FS1..FS5 Hold default to FS6..FS10'
-        assert s.values == (b'Off', b'Tuner', b'FS4', b'FS5', b'FS6', b'FS7', b'FS8', b'FS9', b'FS10', None,
-                            b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode>', b'GlobalEQ')
-        assert s.removed == (9,), 'a unit that ran a Stomp banks build may hold FlexBnk> on 9: it reads the default here'
+        assert (s.key, s.label, s.default) == (f'fs{n}', f'Function\nFS{n} Hold'.encode(), n + 3), 'FS1..FS5 Hold default to VFS1..VFS5'
+        assert s.values == (b'Off', b'Tuner', b'FS4', b'FS5', b'VFS1', b'VFS2', b'VFS3', b'VFS4', b'VFS5', b'FlexBnk>',
+                            b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode>', b'GlobalEQ'), \
+            'values only ever added at the end: a unit keeps the number'
         assert s.max == 15, 'the fields in container 108 are 4 bits'
-        assert all(len(v) <= 8 for v in s.values if v)
+        assert all(len(v) <= 8 for v in s.values)
     assert HOLD_IDS == [0xd2, 0xd3, 0xd4, 0xd5, 0xd6], 'a unit keeps a setting\'s value by ID: never move it once a build has used it'
     assert long_press.FLAG == 'HX_LONG_PRESS' and long_press.VIRTUAL_CC == 20
 
 
 def test_function_settings():
-    """FS6..FS10 Function: FS3..FS5 Function's values with Tuner for TAP/Tunr, Stomp N for this footswitch."""
+    """VFS1..VFS5 Function: FS3..FS5 Function's values with Tuner for TAP/Tunr, Stomp Vn for this virtual footswitch."""
     assert long_press.SETTINGS[5:10] == long_press.FUNCTIONS
     for n, s in zip((6, 7, 8, 9, 10), long_press.FUNCTIONS):
-        assert (s.key, s.label, s.default) == (f'fs{n}_function', f'Function\nFS{n}'.encode(), STOMP)
-        assert s.values == (b'Tuner', f'Stomp {n}'.encode(), b'Bank Up', b'Bank Dn', b'PresetUp', b'PresetDn', b'SnpshtUp',
+        assert (s.key, s.label, s.default) == (f'fs{n}_function', f'Function\nVFS{n - 5}'.encode(), STOMP)
+        assert s.values == (b'Tuner', f'Stomp V{n - 5}'.encode(), b'Bank Up', b'Bank Dn', b'PresetUp', b'PresetDn', b'SnpshtUp',
                             b'SnpshtDn', b'FS Mode>', b'<FS Mode', b'AllBypas', b'TogglEXP', b'GlobalEQ')
         assert all(len(v) <= 8 for v in s.values)
     assert FUNCTION_IDS == [0xda, 0xdb, 0xdc, 0xdd, 0xde], 'a unit keeps a setting\'s value by ID: never move it once a build has used it'
@@ -274,7 +355,6 @@ def test_xl_hold_settings_cover_eight_switches_and_five_virtual_functions():
     assert not setting_ids.virtual_problems()
     include = pm.hxtra_inc(MODS, IDS, layout=pm.XL_MENU)
     assert '.equ SETTING_LONG_PRESS_FS8_HOLD, 239\n' in include
-    assert long_press.long_press_inc(pm.XL_MENU).startswith('.equ VIRTUAL_FIRST, 9\n')
 
 
 @pytest.mark.firmware
@@ -957,6 +1037,44 @@ def test_other_ccs_only_drive_their_assignments(h, cc):
     assert h.posted == []
 
 
+@pytest.mark.parametrize('cc', [82, 86, 91, 92, 101])
+@pytest.mark.parametrize('value', [127, 0])
+def test_midi_cc_82_to_101_toggle_the_banks_blocks_on_each_message_whatever_its_value(h, cc, value):
+    """The banks' FS6..FS15 and VFS6..VFS15 are always Stomp: a message is a press, as on CC 20..24, in whatever bank shows."""
+    h.node(5, kind=2, cc=cc, block=7)
+    h.bypassed[7] = 1
+    assert h.midi(cc, value) == [], 'no drive by the value'
+    assert h.posted == [CODE + h.sym['midi_item']]
+    assert h.drain() == [('get', 7), ('control', CONTROLLERS, 8, cc, ON)]
+    h.bypassed[7] = 0
+    h.midi(cc, value)
+    assert h.drain() == [('get', 7), ('control', CONTROLLERS, 8, cc, OFF)]
+    assert h.cases == []
+
+
+def test_midi_presses_on_a_banks_cc_add_up_and_hold_the_listeners_lock(h):
+    h.node(5, kind=2, cc=87, block=7)
+    h.bypassed[7] = 1
+    h.midi(87, 127)
+    h.midi(87, 0)
+    assert h.drain() == [('get', 7), ('control', CONTROLLERS, 8, 87, ON)] * 2, '127 then 0: two presses'
+    assert [o for o in h.order if o[0] in ('take', 'give')] == [('take', LISTENERS), ('give', LISTENERS)] * 2
+    assert h.drain() == []
+
+
+@pytest.mark.parametrize('cc', [77, 81, 102, 127])
+def test_ccs_beside_the_banks_only_drive_their_assignments(h, cc):
+    assert h.midi(cc, 100) == [('control', CONTROLLERS, 8, cc, f32(100))]
+    assert h.posted == []
+
+
+def test_while_a_preset_loads_a_banks_midi_press_is_dropped(h):
+    h.node(5, kind=2, cc=82, block=7)
+    h.busy = 1
+    assert h.midi(82, 127) == []
+    assert h.posted == [] and h.drain() == []
+
+
 def test_midi_toggl_exp_switches_exp_then_toggles_its_blocks_without_the_value(h):
     h.virtual_function(7, TOGGLE_EXP)
     h.node(1, kind=2, cc=21, block=3)
@@ -1172,22 +1290,12 @@ def cc_text(h, cc):
     return h.m.read(BUF, 9).split(b'\0')[0].decode()
 
 
-@pytest.mark.parametrize('cc, text', [(20, 'FS6'), (21, 'FS7'), (22, 'FS8'), (23, 'FS9'), (24, 'FS10')])
+@pytest.mark.parametrize('cc, text', [(20, 'VFS1'), (21, 'VFS2'), (22, 'VFS3'), (23, 'VFS4'), (24, 'VFS5')])
 def test_ccs_20_to_24_read_as_the_virtual_footswitches(h, cc, text):
     assert cc_text(h, cc) == text
 
 
-@pytest.mark.parametrize('cc, text', [(20, 'FS9'), (21, 'FS10'), (22, 'FS11'), (23, 'FS12'), (24, 'FS13')])
-def test_xl_ccs_read_as_virtual_footswitches(m4emu, cc, text):
-    code, symbols = m4emu.assemble('src/m4/long_press.s', MODS, IDS,
-                                   inc={'long_press.inc': long_press.long_press_inc(pm.XL_MENU)}, layout=pm.XL_MENU)
-    m = m4emu.M4(code, CODE)
-    m.write(BUF, b'CC' + str(cc).encode() + b'\0' * 7)
-    m.call(CODE + symbols['lp_cc_text'], cc, BUF + 2)
-    assert m.read(BUF, 9).split(b'\0')[0].decode() == text
-
-
-@pytest.mark.parametrize('cc', [0, 4, 19, 25, 82, 127])
+@pytest.mark.parametrize('cc', [0, 4, 19, 25, 102, 127])
 def test_other_ccs_keep_their_numbers(h, cc):
     assert cc_text(h, cc) == f'CC{cc}'
 
@@ -1227,6 +1335,805 @@ def test_each_label_entry_reads_its_callers_node(h, m4emu):
     assert at('lp_label_refresh') + 2 == at('lp_label'), 'the refresh entry falls through into lp_label'
 
 
+def live_bank(h):
+    return h.m.read(CODE + h.sym['bank'], 1)[0]
+
+
+def set_bank(h, b):
+    h.m.u8(CODE + h.sym['bank'], b)
+
+
+def use_banks(h, *bs):
+    """The preset assigns a block's bypass to FS(5b+1) (CC 82 + 10(b - 1)) of each bank b in bs, so FlexBnk> visits them."""
+    for i, b in enumerate(bs):
+        h.node(10 + i, kind=2, cc=long_press.BANK_CC + 10 * (b - 1), block=20 + i)
+
+
+def stomp(h, k, pressed):
+    """The dispatch's Stomp tail call for footswitch k, as a press (pressed 1) or a momentary release (0) reaches it -> the stock
+    toggle calls (object, k) and the (CC, value) sent."""
+    h.m.u8(OBJ + 0x78 + k, pressed)
+    h.order.clear()
+    h.m.log.clear()
+    h.m.call(CODE + h.sym['lp_stomp'], OBJ, k)
+    return [regs[:2] for regs in h.m.calls(STOCK_TOGGLE)], [o[3:] for o in h.order if o[0] == 'control']
+
+
+def tick(h):
+    """lp_tick after a footswitch tick -> the ring refreshes (object, full) and the Home layouts (view, 0) it ran."""
+    h.m.log.clear()
+    h.m.call(CODE + h.sym['lp_tick'], 0, OBJ)
+    return [regs[:2] for regs in h.m.calls(LED_REFRESH)], [regs[:2] for regs in h.m.calls(LAYOUT)]
+
+
+def cc71(h, m4emu, value):
+    """lp_cc71 in place of MIDI CC 71's VIEW_IS(5), the value in r4 -> (r0, r4) it hands back: r4 is the caller's value, which it
+    may set to 0 (Stomp mode), so m4emu.M4.call's check of the callee-saved registers does not apply."""
+    m = h.m
+    m.reg('r0', 5)
+    m.reg('r4', value)
+    m.reg('sp', m4emu.STACK_TOP)
+    m.reg('lr', m4emu.RETURN | 1)
+    m.uc.emu_start((CODE + h.sym['lp_cc71']) | 1, m4emu.RETURN, count=m4emu.STEPS)
+    assert m.reg('pc') == m4emu.RETURN and m.reg('sp') == m4emu.STACK_TOP
+    return m.reg('r0'), m.reg('r4')
+
+
+def test_stomp_banks_have_no_setting_and_two_banks_past_a():
+    assert long_press.SETTINGS == long_press.HOLDS + long_press.FUNCTIONS + (long_press.HOLD_TIME,)
+    assert not any(name.startswith('long_press.bank') for name in IDS)
+    assert long_press.BANK_CC == 82 and long_press.BANK_CC + 10 * 2 - 1 == 101, 'banks B..C on CC 82..101, short of 120..127'
+
+
+def test_with_nothing_on_the_banks_a_stomp_press_and_a_momentary_release_reach_the_stock_toggle(h):
+    for pressed in (1, 0):
+        assert stomp(h, 1, pressed) == ([(OBJ, 1)], [])
+
+
+@pytest.mark.parametrize('bank, k, cc', [(1, 0, 82), (1, 4, 86), (2, 0, 92), (2, 4, 96)])
+def test_in_a_later_bank_a_stomp_press_toggles_that_banks_fs(h, bank, k, cc):
+    set_bank(h, bank)
+    assert stomp(h, k, 1) == ([], [(cc, ON)])
+
+
+def test_in_a_later_bank_a_momentary_release_does_nothing(h):
+    set_bank(h, 1)
+    stomp(h, 0, 1)
+    assert stomp(h, 0, 0) == ([], [])
+
+
+def test_a_momentary_release_follows_the_bank_its_press_acted_in(h):
+    set_bank(h, 1)
+    stomp(h, 0, 1)
+    set_bank(h, 0)
+    assert stomp(h, 0, 0) == ([], []), 'pressed in bank B: no stock release in bank A'
+    stomp(h, 0, 1)
+    set_bank(h, 1)
+    assert stomp(h, 0, 0) == ([(OBJ, 0)], []), 'pressed in bank A: its momentary release still toggles in bank B'
+
+
+def test_bank_next_moves_on_and_after_the_last_bank_back_to_a(h):
+    use_banks(h, 1, 2)
+    h.hold_action(1, BANK_NEXT)
+    got = []
+    for _ in range(4):
+        h.run(*held(12))
+        got.append(live_bank(h))
+    assert got == [1, 2, 0, 1]
+
+
+@pytest.mark.parametrize('assigned, seen', [((), [0, 0]), ((2,), [2, 0, 2]), ((1,), [1, 0, 1]), ((2, 1), [1, 2, 0, 1])])
+def test_bank_next_visits_bank_a_and_the_banks_the_preset_assigns_anything_to(h, assigned, seen):
+    use_banks(h, *assigned)
+    h.hold_action(1, BANK_NEXT)
+    got = []
+    for _ in seen:
+        h.run(*held(12))
+        got.append(live_bank(h))
+    assert got == seen
+
+
+@pytest.mark.parametrize('cc', [87, 91, 92, 101])
+def test_a_parameter_on_a_banks_fs_or_vfs_puts_the_bank_in_use(h, cc):
+    """Controller Assign: a parameter (kind not 2) on any of the bank's ten CCs counts, as a block's bypass does."""
+    h.node(5, kind=1, cc=cc, block=7)
+    h.hold_action(1, BANK_NEXT)
+    h.run(*held(12))
+    assert live_bank(h) == (cc - long_press.BANK_CC) // 10 + 1
+
+
+def test_free_nodes_other_controllers_and_other_ccs_put_no_bank_in_use(h):
+    h.node(0, kind=None, cc=92, block=1)
+    h.node(1, kind=2, controller=3, cc=92, block=2)
+    for i, cc in enumerate((20, 24, 81, 102, 121, 127)):
+        h.node(2 + i, kind=2, cc=cc, block=3 + i)
+    h.hold_action(1, BANK_NEXT)
+    h.run(*held(12))
+    assert live_bank(h) == 0
+
+
+def test_bank_next_looks_at_the_assignments_under_the_controllers_lock(h):
+    use_banks(h, 1)
+    h.hold_action(1, BANK_NEXT)
+    h.order.clear()
+    h.run(*held(12))
+    locks = [o for o in h.order if o[0] in ('lock', 'unlock')]
+    assert locks == [('lock', CONTROLLERS + 4), ('unlock', CONTROLLERS + 4)] and live_bank(h) == 1
+
+
+def test_bank_next_toggles_nothing_and_opens_nothing(h):
+    use_banks(h, 1)
+    h.hold_action(2, BANK_NEXT)
+    assert h.hold(13) == [] and len(h.m.calls(REQUEST_TUNER)) == 0
+    assert h.run(*tap(13)) == ([(13, RELEASE), (13, PRESS), (13, RELEASE)], 0), 'its tap still toggles, on the click'
+
+
+@pytest.mark.parametrize('bank, n, cc', [(1, 1, 87), (1, 5, 91), (2, 1, 97), (2, 5, 101)])
+def test_in_a_later_bank_a_vfs_hold_toggles_that_banks_vfs(h, bank, n, cc):
+    set_bank(h, bank)
+    h.hold_action(1, FS6 + n - 1)
+    assert [o[3:] for o in h.hold(12) if o[0] == 'control'] == [(cc, ON)]
+
+
+def test_in_a_later_bank_a_vfs_hold_is_always_stomp(h):
+    set_bank(h, 1)
+    h.hold_action(1, FS6)
+    h.virtual_function(6, TUNER_FN)
+    assert [o[3:] for o in h.hold(12) if o[0] == 'control'] == [(87, ON)]
+    assert len(h.m.calls(REQUEST_TUNER)) == 0 and h.cases == []
+
+
+def test_in_bank_a_a_vfs_hold_keeps_cc_20_to_24_and_its_function(h):
+    h.hold_action(1, FS6 + 1)
+    assert [o[3:] for o in h.hold(12) if o[0] == 'control'] == [(21, ON)]
+    h.virtual_function(7, TUNER_FN)
+    h.hold(12)
+    assert len(h.m.calls(REQUEST_TUNER)) == 1
+
+
+def repaints(h):
+    return [regs[:2] for regs in h.m.calls(REDRAW)]
+
+
+def test_a_bank_next_hold_refreshes_at_once_with_a_full_repaint(h):
+    """In the handler, as the stock toggle lays its labels out: the rings, the labels, then a full repaint for the badge."""
+    use_banks(h, 1)
+    h.hold_action(1, BANK_NEXT)
+    h.m.log.clear()
+    h.run(*held(12))
+    assert ([regs[:2] for regs in h.m.calls(LED_REFRESH)], [regs[:2] for regs in h.m.calls(LAYOUT)], repaints(h)) == \
+        ([(OBJ, 0)], [(HOME, 0)], [(1, 1)])
+    assert tick(h) == ([], []) and repaints(h) == [], 'nothing left for the tick'
+
+
+def test_a_bank_change_from_midi_is_done_by_the_tick_once_with_a_full_repaint(h, m4emu):
+    assert tick(h) == ([], []), 'nothing to do before a change'
+    cc71(h, m4emu, 7)
+    assert tick(h) == ([(OBJ, 0)], [(HOME, 0)]) and repaints(h) == [(1, 1)]
+    assert tick(h) == ([], []) and repaints(h) == []
+
+
+def test_the_tick_waits_with_the_rings_for_the_tuner_and_with_the_labels_for_home(h, m4emu):
+    cc71(h, m4emu, 7)
+    h.view = TUNER_VIEW
+    assert tick(h) == ([], [])
+    h.view = GLOBAL_EQ_VIEW
+    assert tick(h) == ([(OBJ, 0)], [])
+    h.view = HOME_VIEW
+    assert tick(h) == ([], [(HOME, 0)]) and repaints(h) == [(1, 1)]
+
+
+def test_a_tap_in_a_later_bank_lays_the_labels_out_without_a_full_repaint(h):
+    set_bank(h, 1)
+    stomp(h, 0, 1)
+    assert tick(h) == ([(OBJ, 0)], [(HOME, 0)]) and repaints(h) == []
+
+
+def test_the_same_bank_again_asks_for_nothing(h):
+    h.m.call(CODE + h.sym['lp_loaded'])
+    assert tick(h) == ([], [])
+
+
+FLEXBNK_IDS = {3: IDS['long_press.fs4_flexbnk'], 4: IDS['long_press.fs5_flexbnk']}
+
+
+def functions(h, m4emu, k, pressed):
+    """lp_functions in place of the footswitch dispatch's call of FS_STATE, as a press (pressed 1) or a release (0) of footswitch k
+    reaches it, with the dispatch's r4 k and r6 the handler's object -> the function the dispatch then reads for k."""
+    m = h.m
+    m.u8(OBJ + 0x78 + k, pressed)
+    m.log.clear()
+    m.reg('r4', k)
+    m.reg('r6', OBJ)
+    m.reg('sp', m4emu.STACK_TOP)
+    m.reg('lr', m4emu.RETURN | 1)
+    m.uc.emu_start((CODE + h.sym['lp_functions']) | 1, m4emu.RETURN, count=m4emu.STEPS)
+    assert m.reg('pc') == m4emu.RETURN and m.reg('sp') == m4emu.STACK_TOP and (m.reg('r4'), m.reg('r6')) == (k, OBJ)
+    return m.read(m.reg('r0') + 4 + 2 * k, 1)[0]
+
+
+def test_extras_put_flexbnk_after_togglexp_on_fs4_and_fs5_function():
+    assert [(x.stock, x.after + 1, x.value) for x in long_press.EXTRAS] == [(98, 12, b'FlexBnk>'), (99, 12, b'FlexBnk>')]
+    assert [IDS[f'long_press.{x.key}'] for x in long_press.EXTRAS] == [0x8062, 0x8063]
+
+
+@pytest.mark.parametrize('k', [3, 4])
+def test_a_flexbnk_tap_steps_the_bank_on_its_press_and_runs_no_function(h, m4emu, k):
+    use_banks(h, 1, 2)
+    h.settings[FLEXBNK_IDS[k]] = 1
+    assert functions(h, m4emu, k, 1) == 0 and live_bank(h) == 1
+    assert ([regs[:2] for regs in h.m.calls(LED_REFRESH)], [regs[:2] for regs in h.m.calls(LAYOUT)], repaints(h)) == \
+        ([(OBJ, 0)], [(HOME, 0)], [(1, 1)]), 'at once, as a FlexBnk> hold does'
+    assert functions(h, m4emu, k, 0) == 0 and live_bank(h) == 1, 'its release: nothing'
+    functions(h, m4emu, k, 1)
+    functions(h, m4emu, k, 1)
+    assert live_bank(h) == 0 and h.cases == [] and h.m.calls(STOCK_TOGGLE) == []
+
+
+def test_only_the_footswitch_whose_flag_is_set_has_flexbnk(h, m4emu):
+    use_banks(h, 1)
+    h.settings[FLEXBNK_IDS[4]] = 1
+    h.function(3, TOGGLE_EXP + 1)
+    for k in (0, 1, 2, 3):
+        assert functions(h, m4emu, k, 1) == (TOGGLE_EXP + 1 if k == 3 else 2), 'the stock functions'
+    assert live_bank(h) == 0 and [regs[0] for regs in h.m.calls(pm.GET_VALUE)] == [FLEXBNK_IDS[3]]
+    assert functions(h, m4emu, 4, 1) == 0 and live_bank(h) == 1
+
+
+@pytest.mark.parametrize('mode, steps', [(1, True), (2, False), (3, False)])
+def test_a_flexbnk_tap_steps_stomp_banks_in_stomp_and_scroll_mode_alone(h, m4emu, mode, steps):
+    use_banks(h, 1)
+    h.settings[FLEXBNK_IDS[3]] = 1
+    h.settings[FS_MODE] = mode
+    assert functions(h, m4emu, 3, 1) == 0 and live_bank(h) == int(steps)
+
+
+def test_a_hold_of_a_flexbnk_tap_follows_its_hold_setting_whatever_the_stock_function(h):
+    """FlexBnk> keeps FS4's stock function (here TogglEXP, which has no hold) and its momentary state: the hold is FS4 Hold's."""
+    h.function(3, TOGGLE_EXP + 1)
+    h.momentary.add(3)
+    h.hold_action(4, TUNER)
+    assert h.run(*held(15)) == (held(15), 0), 'without FlexBnk>: stock'
+    h.settings[FLEXBNK_IDS[3]] = 1
+    assert h.run(*held(15)) == ([(15, RELEASE)], 1)
+    assert h.run(*tap(15)) == ([(15, RELEASE), (15, PRESS), (15, RELEASE)], 0), 'its tap: the press, on the click'
+    h.hold_action(4, 0)
+    assert h.run(*held(15)) == (held(15), 0), 'FS4 Hold Off: every event to stock, whose press is the FlexBnk> step'
+
+
+@pytest.mark.parametrize('mode', [2, 3])
+def test_in_preset_and_snapshot_mode_the_switches_act_in_bank_a_and_the_bank_stays(h, mode):
+    """No bank shows there: a Stomp FS4's press reaches the stock toggle, Footswitch View's top row reads VFS1.., and Tap command's
+    rings see bank A. Back in Stomp mode the kept bank acts again."""
+    set_bank(h, 1)
+    h.settings[FS_MODE] = mode
+    assert stomp(h, 3, 1) == ([(OBJ, 3)], [])
+    assert [h.m.call(CODE + h.sym['lp_view_cc'], i) for i in range(3)] == [20, 21, 22]
+    assert h.m.call(CODE + h.sym['lp_bank_live']) == 0
+    assert live_bank(h) == 1
+    h.settings[FS_MODE] = 0
+    assert stomp(h, 3, 1) == ([], [(85, ON)])
+    assert h.m.call(CODE + h.sym['lp_bank_live']) == 1
+
+
+@pytest.mark.parametrize('n, code', [(4, 15), (5, 16)])
+@pytest.mark.parametrize('mode', [2, 3])
+def test_fs4_and_fs5_on_flexbnk_have_no_hold_in_preset_and_snapshot_mode(h, mode, n, code):
+    """FlexBnk> does nothing where no bank shows, so its hold is no hold: every event reaches stock at once, as with Hold Off."""
+    use_banks(h, 1)
+    h.hold_action(n, BANK_NEXT)
+    h.settings[FS_MODE] = mode
+    assert h.run(*held(code), *tap(code)) == (held(code) + tap(code), 0)
+    assert live_bank(h) == 0
+
+
+@pytest.mark.parametrize('n, code', [(4, 15), (5, 16)])
+@pytest.mark.parametrize('mode', [0, 1])
+def test_fs4_and_fs5_on_flexbnk_step_the_bank_in_stomp_and_scroll_mode(h, mode, n, code):
+    use_banks(h, 1)
+    h.hold_action(n, BANK_NEXT)
+    h.settings[FS_MODE] = mode
+    assert h.run(*held(code)) == ([(code, RELEASE)], 0) and live_bank(h) == 1
+    assert h.run(*tap(code)) == ([(code, RELEASE), (code, PRESS), (code, RELEASE)], 0), 'its tap: the press, on the click'
+
+
+def test_a_flexbnk_hold_that_reaches_preset_mode_gives_the_press_back(h):
+    use_banks(h, 1)
+    h.hold_action(4, BANK_NEXT)
+    assert h.run((15, PRESS)) == ([], 0)
+    h.settings[FS_MODE] = 2
+    assert h.run((15, HOLD), (15, RELEASE)) == ([(15, PRESS), (15, RELEASE), (15, RELEASE)], 0)
+    assert live_bank(h) == 0
+
+
+@pytest.mark.parametrize('mode', [2, 3])
+def test_a_save_in_preset_or_snapshot_mode_keeps_the_bank(h, mode):
+    set_bank(h, 2)
+    h.settings[FS_MODE] = mode
+    assert key_write(h) == (1, [bytes([0x67, 0xc4, 5]) + b'HXSB' + bytes([2])])
+
+
+def test_scroll_mode_keeps_the_bank_it_shows(h):
+    set_bank(h, 2)
+    h.settings[FS_MODE] = 1
+    assert stomp(h, 3, 1) == ([], [(95, ON)])
+
+
+def test_a_preset_load_goes_back_to_bank_a(h):
+    set_bank(h, 2)
+    h.m.call(CODE + h.sym['lp_loaded'])
+    assert live_bank(h) == 0
+    assert tick(h) == ([(OBJ, 0)], [(HOME, 0)])
+
+
+STREAM, STREAM_STATE, STREAM_WRITE, DATA = 0x28670000, 0x28671000, 0x28672000, 0x28673000
+
+
+def key_write(h):
+    """lp_key_write on a fake stream {state, write} -> (its return, the bytes written)."""
+    written = []
+    h.m.stub(STREAM_WRITE, lambda m: (written.append(m.read(m.reg('r1'), m.reg('r2'))), m.reg('r0') == STREAM_STATE or None))
+    h.m.u32(STREAM, STREAM_STATE)
+    h.m.u32(STREAM + 4, STREAM_WRITE | 1)
+    return h.m.call(CODE + h.sym['lp_key_write'], STREAM), written
+
+
+def key_found(h, key, payload):
+    h.m.write(DATA, payload)
+    h.m.call(CODE + h.sym['lp_key_found'], key & 0xffffffff, DATA, len(payload))
+
+
+def file_bank(h):
+    return h.m.read(CODE + h.sym['file_bank'], 1)[0]
+
+
+def test_bank_key():
+    assert long_press.BANK_KEY == 0x67, 'after More Snapshots 0x64, Preset Color 0x65 and the third snapshot bank 0x66'
+
+
+def test_a_save_in_bank_a_writes_no_key(h):
+    assert key_write(h) == (0, [])
+
+
+def test_a_save_in_a_later_bank_writes_it_under_its_key(h):
+    set_bank(h, 2)
+    assert key_write(h) == (1, [bytes([0x67, 0xc4, 5]) + b'HXSB' + bytes([2])])
+
+
+def test_the_files_bank_is_read_from_its_key_and_reset_at_start(h):
+    key_found(h, 0x67, b'HXSB' + bytes([2]))
+    assert file_bank(h) == 2
+    key_found(h, -1, b'')
+    assert file_bank(h) == 0, 'START: a file without the key opens bank A'
+
+
+@pytest.mark.parametrize('key, payload', [(0x66, b'HXSB\x02'), (0x67, b'HXSB\x02\x00'), (0x67, b'HXPC\x02'), (0x67, b'HXSB\x03'),
+                                          (0x67, b'HXSB\x04')])
+def test_other_keys_and_bad_payloads_are_ignored(h, key, payload):
+    key_found(h, 0x67, b'HXSB' + bytes([1]))
+    key_found(h, key, payload)
+    assert file_bank(h) == 1
+
+
+def test_a_load_opens_the_bank_its_file_was_saved_in_once(h):
+    key_found(h, -1, b'')
+    key_found(h, 0x67, b'HXSB' + bytes([2]))
+    h.m.call(CODE + h.sym['lp_loaded'])
+    assert (live_bank(h), file_bank(h)) == (2, 0)
+    assert tick(h) == ([(OBJ, 0)], [(HOME, 0)])
+    h.m.call(CODE + h.sym['lp_loaded'])
+    assert live_bank(h) == 0, 'a parse with no file read before it (an HX Edit write) opens bank A'
+
+
+@pytest.mark.parametrize('value', [6, 7, 8])
+def test_cc71_6_to_8_pick_bank_a_to_c_and_stomp_mode(h, m4emu, value):
+    """Even a bank the preset assigns nothing to (here none is in use): a controller calling a bank gets it in every preset."""
+    set_bank(h, 2 if value != 8 else 1)
+    assert cc71(h, m4emu, value) == (0, 0)
+    assert live_bank(h) == value - 6
+
+
+def test_cc71_11_moves_to_the_next_bank_and_stomp_mode(h, m4emu):
+    use_banks(h, 1, 2)
+    set_bank(h, 2)
+    assert cc71(h, m4emu, 11) == (0, 0) and live_bank(h) == 0
+    assert cc71(h, m4emu, 11) == (0, 0) and live_bank(h) == 1
+
+
+def test_cc71_11_skips_the_banks_the_preset_assigns_nothing_to(h, m4emu):
+    use_banks(h, 2)
+    assert cc71(h, m4emu, 11) == (0, 0) and live_bank(h) == 2
+    assert cc71(h, m4emu, 11) == (0, 0) and live_bank(h) == 0
+
+
+@pytest.mark.parametrize('value', [0, 3, 4, 5, 9, 10, 12, 127])
+def test_cc71_leaves_the_modes_and_9_and_10_alone(h, m4emu, value):
+    set_bank(h, 1)
+    assert cc71(h, m4emu, value) == (0, value)
+    assert live_bank(h) == 1
+
+
+def test_cc71_still_answers_the_tuner_test(h, m4emu):
+    h.view = TUNER_VIEW
+    assert cc71(h, m4emu, 7) == (1, 0)
+    assert cc71(h, m4emu, 2) == (1, 2)
+
+
+def node_of(h, entry, k):
+    """lp_label_node or lp_led_node (entry) for footswitch k -> the node it returns, 0 for none."""
+    h.order.clear()
+    return h.m.call(CODE + h.sym[entry], LISTS, k)
+
+
+def flags_of(h, entries, k):
+    return [h.m.call(CODE + h.sym[e], LISTS, k) for e in entries]
+
+
+# A synthetic node shows its own name, not footswitch k's Customize label; Customize's colour flag stays stock and reaches every bank
+LABEL_FLAGS, LED_FLAGS = ('lp_label_custom',), ('lp_led_looper',)
+
+
+@pytest.mark.parametrize('entry, flags', [('lp_label_node', LABEL_FLAGS), ('lp_led_node', LED_FLAGS)])
+def test_in_bank_a_the_labels_and_rings_read_the_stock_nodes_and_flags(h, entry, flags):
+    for k in range(3):
+        assert node_of(h, entry, k) == STOCK_NODE + k
+        assert flags_of(h, flags, k) == [0x70 + k] * len(flags)
+
+
+@pytest.mark.parametrize('entry, flags', [('lp_label_node', LABEL_FLAGS), ('lp_led_node', LED_FLAGS)])
+@pytest.mark.parametrize('bypassed, lit', [(0, 1), (1, 0)])
+def test_in_a_later_bank_fs1_to_fs3_show_a_node_for_the_banks_fs_block(h, entry, flags, bypassed, lit):
+    set_bank(h, 2)
+    h.node(5, kind=2, cc=93, block=6)                  # bank C's FS12, on FS2
+    h.models[6], h.categories[6], h.bypassed[6] = 321, 4, bypassed
+    node = node_of(h, entry, 1)
+    assert node not in (0, STOCK_NODE + 1)
+    raw = h.m.read(node, 0x38)
+    assert raw[9] == 1 and struct.unpack_from('<I', raw, 0xc)[0] == 6, "a block's node, the block's ID"
+    assert raw[0x20] == lit and raw[0x21:0x24] == bytes([4, lit, 0x5a]), 'lit while on; the ring colour for its category'
+    assert raw[0x24:0x24 + 10] == b'MODEL 321\0'
+    assert ('colour', 4, lit) in h.order
+    assert flags_of(h, flags, 1) == [0] * len(flags), 'no looper test'
+    assert flags_of(h, flags, 0) == [0x70] * len(flags), 'footswitch 0 was not asked for yet'
+
+
+@pytest.mark.parametrize('entry, flags', [('lp_label_node', LABEL_FLAGS), ('lp_led_node', LED_FLAGS)])
+def test_a_later_banks_fs_with_no_block_shows_nothing(h, entry, flags):
+    set_bank(h, 1)
+    assert node_of(h, entry, 0) == 0
+    assert flags_of(h, flags, 0) == [0] * len(flags)
+
+
+@pytest.mark.parametrize('entry, flags', [('lp_label_node', LABEL_FLAGS), ('lp_led_node', LED_FLAGS)])
+@pytest.mark.parametrize('lit', [0, 1])
+def test_in_a_later_bank_a_parameter_alone_shows_white_named_by_it(h, entry, flags, lit):
+    """As the stock Controller Assign fills a type 2 node on a footswitch: white, lit as the last press left it, the parameter's name."""
+    set_bank(h, 1)
+    h.node(5, kind=0, cc=83, block=6, parameter=(0x11, 0x22, 3))      # bank B's FS7, on FS2
+    h.parameters[(6, 0x11, 0x22, 3)] = 'Drive'
+    h.m.u8(CODE + h.sym['latched'] + 83 - long_press.BANK_CC + 5, lit)
+    raw = h.m.read(node_of(h, entry, 1), 0x38)
+    assert raw[9] == 2 and struct.unpack_from('<I', raw, 0xc)[0] == 6, "a parameter's node, its block"
+    assert raw[0x20] == lit and raw[0x21:0x24] == bytes([0, lit, 0x5a]), 'the colour of category 0: white'
+    assert raw[0x24:0x24 + 6] == b'Drive\0'
+    assert flags_of(h, flags, 1) == [0] * len(flags), 'no looper test'
+
+
+def test_in_a_later_bank_a_setting_alone_shows_white_named_by_it(h):
+    set_bank(h, 2)
+    h.node(7, kind=1, cc=92, parameter=(25, 0, 0))                    # bank C's FS11, on FS1
+    raw = h.m.read(node_of(h, 'lp_label_node', 0), 0x38)
+    assert raw[9] == 4 and raw[0x20] == 0 and raw[0x24:0x24 + 11] == b'SETTING 25\0'
+
+
+def test_a_parameter_whose_name_cannot_be_read_shows_unnamed(h):
+    set_bank(h, 1)
+    h.node(5, kind=0, cc=82, block=6, parameter=(1, 2, 3))
+    raw = h.m.read(node_of(h, 'lp_label_node', 0), 0x38)
+    assert raw[9] == 2 and raw[0x24] == 0
+
+
+@pytest.mark.parametrize('kinds', [(2, 0), (0, 2), (0, 2, 1), (1, 0, 2)])
+def test_in_a_later_bank_a_block_on_the_cc_shows_before_its_parameters_wherever_the_list_has_it(h, kinds):
+    """A preset load leaves the MIDI CC controller's list in its file's order, not newest first: the block's bypass shows whatever its place."""
+    set_bank(h, 1)
+    h.models[6], h.categories[6], h.bypassed[6] = 321, 4, 0
+    h.parameters[(6, 1, 2, 3)] = 'Gain'
+    for i, kind in enumerate(reversed(kinds)):                       # each goes to the head: the list ends in kinds' order
+        h.node(3 + i, kind=kind, cc=82, block=6, parameter=(25, 0, 0) if kind == 1 else (1, 2, 3))
+    h.node(9, kind=0, cc=83, block=7, parameter=(1, 2, 3))           # another CC's parameter, ahead of them all
+    raw = h.m.read(node_of(h, 'lp_label_node', 0), 0x38)
+    assert raw[9] == 1 and raw[0x24:0x24 + 10] == b'MODEL 321\0'
+
+
+def test_in_a_later_bank_with_no_block_on_the_cc_its_first_assignment_shows(h):
+    set_bank(h, 1)
+    h.parameters[(6, 1, 2, 3)] = 'Gain'
+    h.node(3, kind=1, cc=82, parameter=(25, 0, 0))
+    h.node(4, kind=0, cc=82, block=6, parameter=(1, 2, 3))           # the list's head
+    raw = h.m.read(node_of(h, 'lp_label_node', 0), 0x38)
+    assert raw[9] == 2 and raw[0x24:0x24 + 5] == b'Gain\0'
+
+
+@pytest.mark.parametrize('kind', [2, 0])
+def test_in_a_later_bank_a_customised_switch_shows_its_banks_own_name(h, kind):
+    """The label builder reads the custom label flag after the first node: 0 once that node is synthetic, the stock's in bank A."""
+    h.models[6], h.categories[6], h.bypassed[6] = 321, 4, 0
+    h.node(5, kind=kind, cc=83, block=6, parameter=(1, 2, 3))         # bank B's FS7, on FS2
+    node_of(h, 'lp_label_node', 1)
+    assert flags_of(h, ('lp_label_custom',), 1) == [0x71]
+    set_bank(h, 1)
+    node_of(h, 'lp_label_node', 1)
+    assert flags_of(h, ('lp_label_custom',), 1) == [0]
+    assert flags_of(h, ('lp_label_custom',), 2) == [0x72], 'FS3 has no synthetic node yet'
+
+
+def test_in_a_later_bank_a_touch_on_a_parameter_selects_nothing(h):
+    """The stock's touch on a parameter node opens footswitch k's Controller Assign, which is not where a bank's CC is assigned."""
+    set_bank(h, 1)
+    h.node(5, kind=0, cc=82, block=6, parameter=(1, 2, 3))
+    h.parameters[(6, 1, 2, 3)] = 'Gain'
+    assert node_of(h, 'lp_touch_node', 0) == 0
+    assert node_of(h, 'lp_label_node', 0) not in (0, STOCK_NODE), 'its label still shows it'
+
+
+def test_presses_on_a_parameter_alone_turn_its_ring_lit_and_back(h):
+    set_bank(h, 1)
+    h.node(5, kind=0, cc=82, block=6, parameter=(1, 2, 3))
+    lits = []
+    for _ in range(3):
+        h.m.call(CODE + h.sym['toggle_slot'], 5)
+        lits.append(h.m.read(node_of(h, 'lp_led_node', 0) + 0x20, 1)[0])
+    assert lits == [1, 0, 1]
+
+
+def shown_lit(h, k=1):
+    return h.m.read(node_of(h, 'lp_led_node', k) + 0x20, 1)[0]
+
+
+def selected(h, current):
+    h.m.u8(MANAGER + 0x743, current)
+    h.m.call(CODE + h.sym['lp_snap_selected'])
+
+
+def parameter_on_fs7(h, node=5):
+    """Bank B's FS7 (CC 83, slot 6, on FS2) holds only a parameter, controller node `node`."""
+    set_bank(h, 1)
+    h.node(node, kind=0, cc=83, block=6, parameter=(1, 2, 3))
+    h.parameters[(6, 1, 2, 3)] = 'Drive'
+
+
+def test_a_banks_parameter_takes_its_lit_from_the_current_snapshots_record(h):
+    """Snapshot Control on: each record holds the parameter's entry, whose byte 6 the stock keeps for a footswitch's lit."""
+    parameter_on_fs7(h)
+    h.entries(0, [[(5, 1)], [(5, 0)], [(5, 1)]])
+    selected(h, 0)
+    assert shown_lit(h) == 1
+    selected(h, 1)
+    assert shown_lit(h) == 0
+    selected(h, 2)
+    assert shown_lit(h) == 1
+
+
+def test_with_snapshot_control_off_a_banks_parameter_keeps_its_live_lit(h):
+    parameter_on_fs7(h)
+    h.entries(0, [[(9, 1)], [(9, 1)], [(9, 1)]])                        # another node's entries only
+    h.m.call(CODE + h.sym['toggle_slot'], 6)
+    selected(h, 1)
+    assert shown_lit(h) == 1, 'no record for it: as the press left it'
+
+
+@pytest.mark.parametrize('edits, kept', [(0, 1), (1, 0)])
+def test_a_press_records_its_lit_in_the_current_snapshot_on_recall_only(h, edits, kept):
+    """Snapshot Edits Recall (0): the press's lit goes into the current record, as the stock writes a footswitch's; Discard (1): the
+    record keeps the snapshot's, so going back to it brings that lit back."""
+    parameter_on_fs7(h)
+    h.node(7, kind=0, cc=83, block=6, parameter=(4, 5, 6))             # a second parameter on the same CC
+    h.node(8, kind=0, cc=84, block=6, parameter=(1, 2, 3))             # and one on another CC
+    h.settings[SNAPSHOT_EDITS] = edits
+    h.entries(1, [[(5, 0), (7, 0), (8, 0)], [(5, 0), (7, 0), (8, 0)], [(5, 0), (7, 0), (8, 0)]])
+    selected(h, 1)
+    h.order.clear()
+    h.m.call(CODE + h.sym['toggle_slot'], 6)
+    locks = [o for o in h.order if o[0] in ('lock', 'unlock') and o[1] == MANAGER + 4]
+    assert locks == ([('lock', MANAGER + 4), ('unlock', MANAGER + 4)] if edits == 0 else [])
+    assert shown_lit(h) == 1, 'the press shows at once'
+    assert [h.entry_lit(1, j) for j in range(3)] == [kept, kept, 0], 'both entries on CC 83 of snapshot 2, not CC 84'
+    assert [h.entry_lit(i, 0) for i in (0, 2)] == [0, 0], 'the other snapshots keep theirs'
+    selected(h, 0)
+    selected(h, 1)
+    assert shown_lit(h) == kept
+
+
+def test_a_flip_to_another_snapshot_bank_takes_the_lit_of_the_records_it_brings(h):
+    """More Snapshots swaps records in and selects: the current index may stay, the records' entries are the new bank's."""
+    parameter_on_fs7(h)
+    h.entries(0, [[(5, 0)], [(5, 0)], [(5, 0)]])
+    selected(h, 0)
+    assert shown_lit(h) == 0
+    h.entries(0, [[(5, 1)], [(5, 0)], [(5, 0)]])
+    selected(h, 0)
+    assert shown_lit(h) == 1
+
+
+def test_a_preset_load_takes_the_banks_lits_from_the_loaded_records(h):
+    parameter_on_fs7(h)
+    h.entries(2, [[(5, 0)], [(5, 0)], [(5, 0)]])
+    selected(h, 2)
+    assert shown_lit(h) == 0
+    h.m.call(CODE + h.sym['lp_loaded'])
+    h.entries(2, [[(5, 0)], [(5, 0)], [(5, 1)]])
+    h.m.call(CODE + h.sym['lp_parsed'])
+    set_bank(h, 1)                                                  # a load opens the bank its file has: here B
+    assert shown_lit(h) == 1
+
+
+def test_a_press_after_a_select_flips_the_records_lit_not_a_stale_one(h):
+    parameter_on_fs7(h)
+    h.settings[SNAPSHOT_EDITS] = 0
+    h.entries(0, [[(5, 0)], [(5, 1)], [(5, 0)]])
+    selected(h, 0)
+    assert shown_lit(h) == 0
+    selected(h, 1)
+    h.order.clear()
+    h.m.call(CODE + h.sym['toggle_slot'], 6)
+    assert [o for o in h.order if o[0] == 'control'] == [('control', CONTROLLERS, 8, 83, OFF)]
+    assert shown_lit(h) == 0 and h.entry_lit(1, 0) == 0, 'snapshot 2 was lit: the press turns it off'
+
+
+def test_a_preset_load_starts_the_banks_parameters_unlit(h):
+    latched = CODE + h.sym['latched']
+    h.m.write(latched, bytes([1]) * 25)
+    h.m.call(CODE + h.sym['lp_loaded'])
+    assert h.m.read(latched, 25) == bytes([1]) * 5 + bytes(20), 'VFS1..VFS5 keep theirs, as before banks'
+
+
+CUSTOM_RINGS = (0xceff6b, 0x0c1007, 0x0300ff, 0x02000c, 0x002dff, 0x000410, 0x00afd0, 0x000608, 0x00ff84, 0x000c08,
+                0x00ff06, 0x000901, 0x80ff00, 0x060d00, 0xff3200, 0x0d0400, 0xff0032, 0x0b0003, 0x2800ff, 0x07000b)
+
+
+def custom_ring(h, k):
+    h.order.clear()
+    return h.m.call(CODE + h.sym['lp_led_custom'], LISTS, k)
+
+
+def test_in_bank_a_a_customised_ring_is_the_stocks(h):
+    for k in range(3):
+        node_of(h, 'lp_led_node', k)
+        assert custom_ring(h, k) == 0x800000 + k
+
+
+@pytest.mark.parametrize('number', range(12))
+@pytest.mark.parametrize('lit', [0, 1])
+def test_in_a_later_bank_a_customised_ring_takes_its_number_and_the_synthetic_nodes_lit(h, number, lit):
+    """Footswitch k's Customize colour reaches every bank; the stock would take bank A's first node's lit for it."""
+    set_bank(h, 1)
+    h.node(5, kind=0, cc=83, block=6, parameter=(1, 2, 3))
+    h.m.u8(CODE + h.sym['latched'] + 83 - long_press.BANK_CC + 5, lit)
+    h.m.u8(LISTS + 32 + 0x3c, number)
+    node_of(h, 'lp_led_node', 1)
+    want = CUSTOM_RINGS[2 * (number - 1) + (0 if lit else 1)] if 1 <= number <= 10 else 0
+    assert custom_ring(h, 1) == want
+    assert [o for o in h.order if o[0] in ('lock', 'unlock')] == [('lock', LISTS + 4), ('unlock', LISTS + 4)]
+
+
+@pytest.mark.firmware
+def test_a_customised_rings_colours_are_the_stocks(m4emu):
+    """lp_led_custom's colours are what the stock 0x28dd81ec gives for colour numbers 0..11, lit and unlit, run here as stock."""
+    from firmware import reader, stock_e0
+    m = m4emu.M4(reader(stock_e0())(long_press.CUSTOM_RING, 0x110), long_press.CUSTOM_RING)
+    m.stub(LOCK)
+    m.stub(UNLOCK)
+    lists, node = 0x28700000, 0x28710000
+    m.u32(lists + 32 + 0x20, node)
+    got = []
+    for number in range(1, 11):
+        for lit in (1, 0):
+            m.u8(lists + 32 + 0x3c, number)
+            m.u8(node + 0x20, lit)
+            got.append(m.call(long_press.CUSTOM_RING, lists, 1))
+    assert tuple(got) == CUSTOM_RINGS
+    code, sym = m4emu.assemble('src/m4/long_press.s', MODS, IDS, inc={'long_press.inc': long_press.long_press_inc()})
+    assert struct.unpack_from('<20I', code, sym['custom_colours']) == CUSTOM_RINGS
+
+
+def test_a_block_whose_info_cannot_be_read_shows_nothing(h):
+    set_bank(h, 1)
+    h.node(0, kind=2, cc=84, block=9)
+    h.info_fails.add(9)
+    assert node_of(h, 'lp_label_node', 2) == 0
+
+
+def test_past_fs3_the_stock_node_stays(h):
+    set_bank(h, 1)
+    assert node_of(h, 'lp_label_node', 3) == STOCK_NODE + 3
+
+
+def test_the_labels_and_the_rings_build_their_nodes_apart(h):
+    set_bank(h, 1)
+    for k in range(3):
+        h.node(k, kind=2, cc=82 + k, block=3 + k)
+        h.models[3 + k] = 500 + k
+    label = [node_of(h, 'lp_label_node', k) for k in range(3)]
+    led = [node_of(h, 'lp_led_node', k) for k in range(3)]
+    assert len(set(label + led)) == 6
+    assert [h.m.read(n + 0x24, 9) for n in label] == [h.m.read(n + 0x24, 9) for n in led] == [f'MODEL {500 + k}'.encode() for k in range(3)]
+
+
+def paint(h):
+    """lp_top_paint after the top view's paint -> what it drew, and the full repaints it asked for."""
+    h.drawn.clear()
+    h.m.log.clear()
+    h.m.call(CODE + h.sym['lp_top_paint'], FB, HOME)
+    return list(h.drawn), [regs[:2] for regs in h.m.calls(REDRAW)]
+
+
+BADGE_FILLS = [('fill', 216, 205, 30, 30, 0, 0),                # black, the whole square, then the white outline
+               ('fill', 216, 205, 30, 2, 0xffffff, 0), ('fill', 216, 233, 30, 2, 0xffffff, 0),
+               ('fill', 216, 205, 2, 30, 0xffffff, 0), ('fill', 244, 205, 2, 30, 0xffffff, 0)]
+
+
+def test_in_a_preset_with_nothing_on_bank_b_or_c_no_badge_is_drawn(h):
+    for i, cc in enumerate((20, 81, 102, 121)):
+        h.node(i, kind=2, cc=cc, block=3 + i)
+    assert paint(h) == ([], [])
+
+
+@pytest.mark.parametrize('kind, cc', [(2, 82), (1, 101)])
+def test_a_block_or_a_parameter_on_bank_b_or_c_shows_the_badge_in_bank_a(h, kind, cc):
+    h.node(5, kind=kind, cc=cc, block=7)
+    h.order.clear()
+    assert [d[1] for d in paint(h)[0] if d[0] == 'text'] == ['A']
+    assert [o for o in h.order if o[0] in ('lock', 'unlock')] == [('lock', CONTROLLERS + 4), ('unlock', CONTROLLERS + 4)]
+
+
+@pytest.mark.parametrize('bank, letter', [(0, 'A'), (1, 'B'), (2, 'C')])
+def test_one_badge_shows_the_live_banks_letter_beside_the_preset_number(h, bank, letter):
+    use_banks(h, 1, 2)
+    set_bank(h, bank)
+    drawn, repaints = paint(h)
+    assert drawn == BADGE_FILLS + [('text', letter, 231, 205, 2, 0xffffff, 1, 1)], 'hx28_boldFont, centred, glyphs only'
+    assert repaints == []
+
+
+def test_the_badge_shows_while_any_footswitch_is_a_stomp(h):
+    use_banks(h, 1)
+    h.function(2, 1)                                    # FS3 on TAP
+    assert [d[1] for d in paint(h)[0] if d[0] == 'text'] == ['A']
+
+
+def test_when_the_badge_is_no_longer_wanted_its_square_is_filled_black_once(h):
+    """No repaint erases it: a repaint erases only dirty widgets, and the badge is none."""
+    use_banks(h, 1)
+    paint(h)
+    for k in range(3):
+        h.function(k, 14)                               # Snapshot mode
+    assert paint(h) == ([BADGE_FILLS[0]], [])
+    assert paint(h) == ([], []), 'once'
+    for k in range(3):
+        h.function(k, 2)
+    paint(h)
+    h.node(10, kind=None, cc=long_press.BANK_CC, block=20)     # its one assignment taken off, or a preset without banks loaded
+    assert paint(h) == ([BADGE_FILLS[0]], [])
+
+
+@pytest.mark.parametrize('bank, ccs', [(0, [20, 21, 22]), (1, [87, 88, 89]), (2, [97, 98, 99])])
+def test_footswitch_views_top_row_reads_the_live_banks_vfs(h, bank, ccs):
+    set_bank(h, bank)
+    assert [h.m.call(CODE + h.sym['lp_view_cc'], i) for i in range(3)] == ccs
+
+
+@pytest.mark.parametrize('cc, text', [(82, 'FS6'), (86, 'FS10'), (87, 'VFS6'), (91, 'VFS10'), (92, 'FS11'), (101, 'VFS15'),
+                                      (102, 'CC102'), (121, 'CC121'), (81, 'CC81'), (25, 'CC25')])
+def test_the_banks_ccs_read_as_their_virtual_footswitches(h, cc, text):
+    assert cc_text(h, cc) == text
+
+
+@pytest.mark.parametrize('cc, text', [(82, 'FootswIn'), (101, 'FootswIn'), (102, 'MIDI In'), (25, 'MIDI In')])
+def test_the_banks_ccs_are_labelled_footswin_up_to_bank_c(h, cc, text):
+    assert label(h, cc) == text
+
+
 @pytest.mark.firmware
 def test_build_owns_the_handler_and_hands_lp_event_the_stock_handler():
     read, on = built({'HX_LONG_PRESS': '1'})
@@ -1250,6 +2157,56 @@ def test_build_owns_the_handler_and_hands_lp_event_the_stock_handler():
         assert read(site, 4) != pm.bl(site, long_press.ITOA), f'the CC text at {site:#x} is chained'
     for site, mov in zip((0x28dbb6c2, 0x28dbbce6), (MOV_R2_R5, MOV_R2_R4)):
         assert read(branch_target(site, read(site, 4)), 2) == mov, f'the label call at {site:#x} goes to its lp_label entry'
+
+
+def chain_handlers(read, stub, before, after):
+    """The handlers a chain stub (tools/patch_menu.py chain_cave) calls before and after the original."""
+    at, befores, afters = stub + 2, [], []
+    for _ in range(before):
+        befores.append(branch_target(at + 4, read(at + 4, 4)))
+        at += 8
+    at += 4 + 8 + 6
+    for _ in range(after):
+        afters.append(branch_target(at + 4, read(at + 4, 4)))
+        at += 8
+    return befores, afters
+
+
+@pytest.mark.firmware
+def test_build_places_the_stomp_bank_hooks(m4emu):
+    _, sym = m4emu.assemble('src/m4/long_press.s', MODS, IDS, inc={'long_press.inc': long_press.long_press_inc()})
+    read, _ = built({'HX_LONG_PRESS': '1'})
+    module = branch_target(long_press.STOMP_TAIL, read(long_press.STOMP_TAIL, 4)) - sym['lp_stomp']
+    sites = [(long_press.STOMP_TAIL, 'lp_stomp'), (long_press.CC71_VIEW_CALL, 'lp_cc71'), (long_press.TOUCH_SELECT, 'lp_touch_node'),
+             *((site, handler) for site, _, handler, _ in long_press.DISPLAY_CALLS)]
+    assert [branch_target(s, read(s, 4)) for s, _ in sites] == [module + sym[h] for _, h in sites]
+    assert read(long_press.STOMP_TAIL, 4) == pa.thumb_bw(long_press.STOMP_TAIL, module + sym['lp_stomp']), 'still a tail call'
+    stub = branch_target(long_press.PARSE, read(long_press.PARSE, 4))
+    assert chain_handlers(read, stub, 1, 0) == ([module + sym['lp_loaded']], [])
+    tick = struct.unpack('<I', read(long_press.TICK_LIT, 4))[0]
+    assert tick & 1 and tick != long_press.TICK
+    assert chain_handlers(read, tick & ~1, 0, 1) == ([], [module + sym['lp_tick']])
+    top = struct.unpack('<I', read(long_press.TOP_PAINT_LIT, 4))[0]
+    assert top & 1 and top != long_press.TOP_PAINT
+    assert chain_handlers(read, top & ~1, 0, 1) == ([], [module + sym['lp_top_paint']])
+
+
+@pytest.mark.firmware
+def test_without_the_flag_the_stomp_bank_sites_stay_stock():
+    read, _ = built({})
+    assert read(long_press.STOMP_TAIL, 4) == pa.thumb_bw(long_press.STOMP_TAIL, long_press.STOMP_TOGGLE)
+    for site, stock in ((long_press.CC71_VIEW_CALL, long_press.VIEW_IS), (long_press.TOUCH_SELECT, long_press.FIRST_NODE),
+                        *((s, f) for s, f, _, _ in long_press.DISPLAY_CALLS)):
+        assert read(site, 4) == pm.bl(site, stock)
+
+
+@pytest.mark.firmware
+def test_stomp_banks_build_with_every_footswitch_and_home_feature():
+    env = {f: '1' for f in ('HX_LONG_PRESS', 'HX_MORE_SNAPSHOTS', 'HX_FOOTSWITCH_VIEW', 'HX_CC_TAP', 'HX_TAP_COLOR', 'HX_PRESET_COLOR',
+                            'HX_LABEL_COLOR', 'HX_LOOPER', 'HX_BPM', 'HX_GR', 'HX_EXP_DISPLAY', 'HX_BREATHING_LINE', 'HX_TUNER',
+                            'HX_CLICK', 'HX_VOLUME_OFF', 'HX_USB_MONITOR', 'HX_DSP_METER')}
+    _, on = built(env)
+    assert {'long_press', 'more_snapshots', 'footswitch_view', 'tap_command', 'preset_color'} <= set(on)
 
 
 @pytest.mark.firmware
@@ -1278,6 +2235,75 @@ def test_without_the_flag_the_handler_stays_stock():
 def test_builds_alongside_the_tuner_bpm_and_dsp_meter():
     _, on = built({'HX_LONG_PRESS': '1', 'HX_BPM': '1', 'HX_DSP_METER': '1', 'HX_TUNER': '1'})
     assert on == ['tuner', 'bpm', 'dsp_meter', 'long_press', 'save_fix', 'splash']
+
+
+@pytest.mark.parametrize('model', LOOPERS)
+def test_in_a_later_bank_a_looper_footswitch_holds_that_banks_vfs(h, model):
+    """Bank A's looper on FS1 keeps FS1 stock in bank A only: in bank B, FS1 is FS6 and VFS6, the looper unreached."""
+    h.hold_action(1, FS6)
+    h.blocks(0, (1, 7))
+    h.models[7] = model
+    set_bank(h, 1)
+    assert [o[3:] for o in h.hold(12) if o[0] == 'control'] == [(87, ON)]
+    assert h.run(*tap(12))[0] == [(12, RELEASE), (12, PRESS), (12, RELEASE)], 'its tap waits for the release, as any hold'
+    set_bank(h, 0)
+    assert h.run(*held(12), *tap(12)) == (held(12) + tap(12), 0), 'bank A: stock, as before'
+
+
+def test_in_a_later_bank_a_momentary_footswitch_holds_that_banks_vfs(h):
+    h.hold_action(2, FS6 + 1)
+    h.momentary.add(1)
+    set_bank(h, 1)
+    assert [o[3:] for o in h.hold(13) if o[0] == 'control'] == [(88, ON)]
+    set_bank(h, 0)
+    assert h.run(*held(13)) == (held(13), 0), 'bank A: stock, as before'
+
+
+@pytest.mark.parametrize('kind, behavior', [(TAP_COMMAND, 0), (SNAPSHOT, 1), (LOOPER, 1)])
+def test_in_a_later_bank_a_command_center_footswitch_holds_that_banks_vfs(h, kind, behavior):
+    """Bank A's Command Center command keeps FS1 stock in bank A only: in bank B a tap doesn't fire it, so FS1 holds VFS6."""
+    h.hold_action(1, FS6)
+    h.command(0, kind, behavior)
+    set_bank(h, 1)
+    assert [o[3:] for o in h.hold(12) if o[0] == 'control'] == [(87, ON)]
+    set_bank(h, 0)
+    assert h.run(*held(12)) == (held(12), 0), 'bank A: stock, as before'
+
+
+def test_in_a_later_bank_a_looper_footswitch_can_hold_bank_next(h):
+    use_banks(h, 1)
+    h.hold_action(1, BANK_NEXT)
+    h.blocks(0, (1, 7))
+    h.models[7] = 504
+    set_bank(h, 1)
+    h.run(*held(12))
+    assert live_bank(h) == 0, "back to A, whose looper then keeps FS1's hold"
+    h.run(*held(12))
+    assert live_bank(h) == 0
+
+
+
+def test_in_a_later_bank_a_touch_selects_the_block_its_label_shows(h):
+    """Stomp Select's touch: in bank C, FS2's touch selects FS12's first block, not bank A's."""
+    set_bank(h, 2)
+    h.node(5, kind=2, cc=93, block=6)
+    h.models[6] = 321
+    node = node_of(h, 'lp_touch_node', 1)
+    assert node not in (0, STOCK_NODE + 1)
+    raw = h.m.read(node, 0x10)
+    assert raw[9] == 1 and struct.unpack_from('<I', raw, 0xc)[0] == 6
+    assert node_of(h, 'lp_touch_node', 0) == 0, 'a bank switch with no block: nothing to select'
+
+
+def test_in_bank_a_a_touch_selects_as_stock(h):
+    assert [node_of(h, 'lp_touch_node', k) for k in range(3)] == [STOCK_NODE + k for k in range(3)]
+
+
+@pytest.mark.parametrize('function', [1, 5, 14])
+def test_a_touch_on_a_switch_that_is_not_a_stomp_selects_as_stock(h, function):
+    set_bank(h, 1)
+    h.function(0, function)
+    assert node_of(h, 'lp_touch_node', 0) == STOCK_NODE
 
 
 # Hold Time (src/m4/hold_time.inc)
@@ -1403,6 +2429,18 @@ def test_any_footswitch_press_reads_hold_time_and_other_events_dont(h):
 def test_a_press_still_reaches_the_stock_handler_after_reading_hold_time(h):
     h.settings[HOLD_TIME_ID] = 0
     assert h.run(*tap(12)) == ([(12, PRESS), (12, RELEASE), (12, CLICK)], 0)
+
+
+@pytest.mark.parametrize('n, code', [(4, 15), (5, 16)])
+@pytest.mark.parametrize('mode', [2, 3])
+def test_fs4_and_fs5_on_flexbnk_in_preset_and_snapshot_mode_read_hold_time_for_their_stock_hold(h, mode, n, code):
+    """No hold of their own there, so the press goes to stock at once, and it still reads Hold Time for the stock hold."""
+    use_banks(h, 1)
+    h.hold_action(n, BANK_NEXT)
+    h.settings[FS_MODE] = mode
+    h.settings[HOLD_TIME_ID] = 0
+    assert h.run((code, PRESS)) == ([(code, PRESS)], 0)
+    assert fires_at(h, code) == 400000
 
 
 class XlHolds:
@@ -1586,6 +2624,24 @@ def test_the_external_footswitches_have_no_ring_to_blink(b, k):
     b.h.virtual_function(6, STOMP)
     b.hold(12 + k)
     assert b.setter_calls() == [] and b.state() == 0
+
+
+def test_a_vfs_hold_in_a_later_bank_blinks_as_in_bank_a(b):
+    """In bank B a hold on VFS1 toggles VFS6's blocks (CC 87) rather than running VFS1 Function: it lands, so the ring blinks."""
+    set_bank(b.h, 1)
+    b.h.hold_action(2, FS6)
+    b.led = 1
+    b.hold(13)
+    assert b.mode(1) == 2 and b.state() == 1
+
+
+def test_a_flexbnk_hold_does_not_blink(b):
+    """The bank badge says it landed, as the tuner's screen does."""
+    use_banks(b.h, 1)
+    b.h.hold_action(2, BANK_NEXT)
+    b.hold(13)
+    assert live_bank(b.h) == 1, 'it landed'
+    assert b.setter_calls() == [] and b.mode(1) == 1 and b.state() == 0
 
 
 def test_the_100_hz_ticks_end_it_at_600_ms_lit_with_its_half_period_back(b):

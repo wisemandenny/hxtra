@@ -92,6 +92,13 @@ def test_text_is_compared_as_vision_reads_it():
     assert not dt.named('Preamp', 'Amp') and not dt.named('Pull Gain', 'Gain')
 
 
+@pytest.mark.parametrize('text, ok', [('0.7 s', True), ('0.7 $', True), ('1.0 s', True), ('0.4s', True), ('0.3 s', False),
+                                      ('1.1 s', False), ('0.7', False), ('0.7 ss', False), ('10.7 s', False)])
+def test_hold_time_reads_as_its_digits_then_one_glyph_for_the_unit(text, ok):
+    """Vision read Hold Time's 0.7 s as 0.7 $ on a unit: the unit's place counts, not its glyph."""
+    assert bool(dt.HOLD_TIME_VALUE.fullmatch(dt.norm(text))) == ok
+
+
 def test_lines_are_in_screen_pixels_and_found_by_text_pattern_and_region():
     u = unit(EDIT)
     ln = u.find('mxr 10-band')
@@ -103,6 +110,55 @@ def test_lines_are_in_screen_pixels_and_found_by_text_pattern_and_region():
 def test_home_is_the_large_preset_number_without_the_menu():
     assert unit(HOME).at_home()
     assert not unit(EDIT).at_home() and not unit(MENU).at_home()
+
+
+@pytest.mark.parametrize('number', ['007', '007 B', '07B', '07BA', '100 • 07B', '120 • 007 E'])
+def test_home_takes_bank_numbers_the_bpm_before_and_the_stomp_bank_letter_after(number):
+    assert unit([('97', 0, 3, 20, 14), (number, 114, 3, 120, 34)] + HOME[2:]).at_home()
+
+
+@pytest.mark.parametrize('line', ['41A New Preset', '1007', 'BAS:Studio Jazz'])
+def test_home_is_not_a_large_line_that_only_holds_a_number(line):
+    assert not unit([(line, 6, 3, 300, 34)] + HOME[2:]).at_home()
+
+
+def test_home_takes_the_number_word_when_vision_reads_the_badge_as_a_mark():
+    """'•01A [': the badge's letter read as a bracket; the number is a word of its own."""
+    line = ('•01A [', 69, 2, 120, 37, ('•01A', 69, 2, 70, 37), ('[', 170, 2, 10, 37))
+    assert unit([('99', 0, 3, 20, 23), line] + HOME[2:]).at_home()
+
+
+
+def test_home_takes_an_o_beside_the_numbers_digits_as_0():
+    """'•O1A': the BPM display's dot and the 0 beside it read as one word, the 0 as the letter O."""
+    line = ('•O1A', 69, 0, 70, 37, ('•O1A', 69, 0, 70, 37))
+    assert unit([('99', 0, 4, 20, 23), line] + HOME[2:]).at_home()
+    assert not unit([('BAS:Studio Jazz', 6, 3, 300, 34)] + HOME[2:]).at_home()
+
+
+def test_home_takes_the_number_word_with_the_badge_letter_after_the_bpm_and_its_dot():
+    """'99 0 39CA' (all-in 1211): the BPM display, its dot read as 0, and the number with the bank badge's letter joined to it."""
+    line = ('99 0 39CA', 0, 2, 250, 37, ('99', 0, 4, 20, 23), ('0', 40, 2, 20, 37), ('39CA', 114, 2, 120, 37))
+    assert unit([line] + HOME[2:]).at_home()
+
+def test_the_edit_views_title_is_not_home_even_word_by_word():
+    title = ('01A FX:Stereo Swirl', 0, 6, 300, 26, ('01A', 0, 6, 40, 26), ('FX:Stereo', 50, 6, 120, 26), ('Swirl', 180, 6, 80, 26))
+    assert not unit([title] + HOME[2:]).at_home()
+
+
+def badge_frame(letter_pixel):
+    img = np.zeros((hm.H, hm.W, 3), np.uint8)
+    img[5:35, 216:246] = 255
+    img[7:33, 218:244] = 0
+    img[10 + letter_pixel, 225] = 255
+    return img
+
+
+def test_the_bank_badge_is_its_inside_while_its_white_outline_shows():
+    u = unit(HOME)
+    a, b = u.pixels((219, 8, 24, 24), badge_frame(0)), dt.bank_badge(u, badge_frame(5))
+    assert dt.bank_badge(u, np.zeros((hm.H, hm.W, 3), np.uint8)) is None
+    assert (dt.bank_badge(u, badge_frame(0)) == a).all() and (b != a).any()
 
 
 def test_see_waits_and_fails_with_what_was_on_the_screen():
@@ -179,21 +235,60 @@ def test_a_ring_is_waited_for_until_it_is_wanted():
     assert dt.ring(u, 0, timeout=0, want=lambda c, mode: dt.teal(c)) == (0xffffff, 1), 'the last one when time is up'
 
 
-# Global Settings > Footswitches: FS1..FS3 Hold on one page (FS1 Hold's value reads FS6), FS6..FS8 Function on a later one
-HOLD_PAGE = [('Footswitches', 100, 120, 120, 20), ('FS6', 30, 160, 40, 16), ('FS7', 136, 160, 40, 16), ('FS8', 242, 160, 40, 16),
+# Global Settings > Footswitches: FS1..FS3 Hold on one page (FS1 Hold's value reads VFS1), VFS1..VFS3 Function on a later one
+HOLD_PAGE = [('Footswitches', 100, 120, 120, 20), ('VFS1', 30, 160, 40, 16), ('VFS2', 136, 160, 40, 16), ('VFS3', 242, 160, 40, 16),
              ('Function', 15, 200, 80, 16), ('FS1 Hold', 15, 218, 80, 16), ('FS2 Hold', 121, 218, 80, 16)]
-FUNCTION_PAGE = [('Footswitches', 100, 120, 120, 20), ('Stomp 6', 20, 160, 70, 16), ('Function', 121, 200, 80, 16),
-                 ('FS6', 30, 218, 40, 16), ('FS7', 136, 218, 40, 16), ('FS8', 242, 218, 40, 16)]
+FUNCTION_PAGE = [('Footswitches', 100, 120, 120, 20), ('Stomp V1', 20, 160, 70, 16), ('Function', 121, 200, 80, 16),
+                 ('VFS1', 30, 218, 40, 16), ('VFS2', 136, 218, 40, 16), ('VFS3', 242, 218, 40, 16)]
 
 
 def test_a_knob_is_found_by_its_label_not_by_a_value_that_reads_the_same():
     u = unit(HOLD_PAGE, HOLD_PAGE, FUNCTION_PAGE)
     assert dt.label_knob(u, 'FS2 Hold') == 2
-    assert dt.label_knob(u, 'FS6') == 1, 'FS1 Hold\'s value FS6 is not the label'
+    assert dt.label_knob(u, 'VFS1') == 1, 'FS1 Hold\'s value VFS1 is not the label'
     page_right = hm.STOMP['page_right']['press'][1]
     assert [blob[1] for _, _, blob in u.s.sent] == [page_right, page_right], 'one page right: PAGE▶ pressed, then released'
     with pytest.raises(dt.Fail, match='no knob labelled'):
         dt.label_knob(unit(HOLD_PAGE), 'FS9')
+
+
+# Global Settings > Footswitches with Long Press: VFS3 Function (value Stomp V3) comes before the stock FS3 Function
+FS3_PAGE = [('Footswitches', 100, 120, 120, 20), ('Stomp V3', 20, 160, 70, 16), ('TAP/Tunr', 126, 160, 70, 16),
+            ('Function', 15, 200, 80, 16), ('VFS3', 30, 218, 40, 16), ('Function', 121, 200, 80, 16), ('FS3', 146, 218, 30, 16)]
+
+
+def test_fs3_function_is_found_by_its_label_not_by_vfs3_function_before_it():
+    assert dt.label_knob(unit(FS3_PAGE), dt.FS3_FUNCTION) == 2
+    merged = FS3_PAGE[:3] + [('Function VFS3', 15, 205, 90, 16), ('Function FS3', 121, 205, 90, 16)]
+    assert dt.label_knob(unit(merged), dt.FS3_FUNCTION) == 2, 'its two lines read as one'
+
+
+class Pages(dt.Unit):
+    """A Global Settings section's pages, opened on page at: PAGE▶ and PAGE◀ move a page, and stop at the last and the first
+    (wrap: go round)."""
+
+    def __init__(self, pages, at, wrap):
+        super().__init__(FakeSession(), FakeOcr(HOME))
+        self.pages, self.at, self.wrap = pages, at, wrap
+
+    def press(self, name, settle=0):
+        at, n = self.at + {'page_right': 1, 'page_left': -1}[name], len(self.pages)
+        self.at = at % n if self.wrap else max(0, min(n - 1, at))
+
+    def read(self, img=None):
+        return dt.lines_of(json.loads(ocr_reply(self.pages[self.at])))
+
+
+@pytest.mark.parametrize('wrap', [False, True], ids=['stops', 'wraps'])
+@pytest.mark.parametrize('n', [7, 9])
+def test_the_first_page_is_found_from_any_page_of_a_section_of_up_to_nine(n, wrap):
+    """A search that did not look after its last press missed FS3 Function on page 1 from the later pages of 7."""
+    pages = [FS3_PAGE] + [HOLD_PAGE] * (n - 1)
+    for at in range(n):
+        assert dt.label_knob(Pages(pages, at, wrap), dt.FS3_FUNCTION) == 2, f'from page {at + 1} of {n}'
+        u = Pages(pages, at, wrap)
+        u.page_to('TAP/Tunr')
+        assert u.at == 0, f'page_to from page {at + 1} of {n}'
 
 
 def test_a_foot_hold_touches_with_the_press_and_holds_both():
@@ -354,6 +449,111 @@ def test_a_run_puts_home_in_stomp_mode_for_each_case_and_back_after(tmp_path, mo
     assert [r['status'] for r in dt.run()] == ['PASS', 'FAIL', 'PASS']
     assert modes == [0, 0, 0], 'Stomp mode for each case, again after one failed in another mode'
     assert units[0].mode == 3, 'Snapshot mode, as the run found it'
+
+
+def test_stomp_banks_skips_when_the_run_found_no_stomp_mode():
+    u = unit(HOME)
+    u.in_stomp = False
+    with pytest.raises(dt.Skip, match=r'Stomp and Scroll.*--ram'):
+        dt.t_stomp_banks(u)
+
+
+class Fs3Modes(Modes):
+    """Modes whose TAP label shows in Stomp and Scroll mode only while FS3 Function is TAP/Tunr (tap_label False: never)."""
+
+    def __init__(self, mode, fs3, tap_label=True):
+        super().__init__(mode, taps=())
+        self.fs3, self.tap_label, self.dialled = fs3, tap_label, []
+        self.in_stomp, self.ram = False, True
+
+    def read(self, img=None):
+        self.taps = (0, 1) if self.tap_label and self.fs3 == 'TAP/Tunr' else ()
+        return super().read(img)
+
+    def global_settings(self, section):
+        assert section == 'Footswitches'
+
+    def dial(self, knob, want, values, steps=None):
+        assert values == dt.FS3_FUNCTIONS and want in values
+        self.dialled.append(want)
+        was, self.fs3 = self.fs3, want
+        return was
+
+
+@pytest.fixture
+def fs3_case(monkeypatch):
+    """The knobs label_knob was asked for, and (footswitch mode, FS3 Function) each time the case's checks ran."""
+    monkeypatch.setattr(dt, 'MODE_WAIT', 0)
+    knobs, seen = [], []
+    monkeypatch.setattr(dt, 'label_knob', lambda u, label: knobs.append(label) or 1)
+    monkeypatch.setattr(dt, 'stomp_banks', lambda u: seen.append((u.mode, u.fs3)))
+    return knobs, seen
+
+
+@pytest.mark.parametrize('start', range(4))
+def test_stomp_banks_in_a_ram_run_puts_tap_on_fs3_to_find_stomp_mode_and_both_back_after(start, fs3_case):
+    knobs, seen = fs3_case
+    u = Fs3Modes(start, 'Stomp 3')
+    dt.t_stomp_banks(u)
+    assert seen == [(0, 'TAP/Tunr')], 'the checks ran in Stomp mode, found by the TAP label on FS3'
+    assert (u.mode, u.fs3) == (start, 'Stomp 3') and knobs == [dt.FS3_FUNCTION, dt.FS3_FUNCTION]
+
+
+def test_stomp_banks_puts_fs3_function_and_the_mode_back_when_its_checks_fail(fs3_case, monkeypatch):
+    def fail(u):
+        u.press('page_left')
+        raise dt.Fail('the badge did not change')
+    monkeypatch.setattr(dt, 'stomp_banks', fail)
+    u = Fs3Modes(2, 'PresetUp')
+    with pytest.raises(dt.Fail, match='badge'):
+        dt.t_stomp_banks(u)
+    assert (u.mode, u.fs3) == (2, 'PresetUp')
+
+
+def test_stomp_banks_puts_fs3_function_back_when_even_tap_on_fs3_shows_no_label(fs3_case):
+    _, seen = fs3_case
+    u = Fs3Modes(1, 'Stomp 3', tap_label=False)
+    with pytest.raises(dt.Fail, match='no TAP/TUNER'):
+        dt.t_stomp_banks(u)
+    assert not seen and (u.mode, u.fs3) == (1, 'Stomp 3') and u.dialled == ['TAP/Tunr', 'Stomp 3']
+
+
+def test_stomp_banks_says_fs3_function_was_left_and_how_its_checks_ended_when_it_cannot_put_it_back(monkeypatch):
+    monkeypatch.setattr(dt, 'MODE_WAIT', 0)
+    found = iter([1])
+
+    def knob(u, label):
+        if next(found, None) is None:
+            raise dt.Fail(f'no knob labelled {label!r}')
+        return 1
+
+    def skip(u):
+        raise dt.Skip('no block with a MIDI In')
+    monkeypatch.setattr(dt, 'label_knob', knob)
+    monkeypatch.setattr(dt, 'stomp_banks', skip)
+    u = Fs3Modes(1, 'Stomp 3')
+    with pytest.raises(dt.Fail, match=r'FS3 Function not put back to Stomp 3: no knob labelled .*\(after Skip: no block with a MIDI In\)'):
+        dt.t_stomp_banks(u)
+    assert (u.mode, u.fs3) == (1, 'TAP/Tunr'), 'the mode back, FS3 Function left as the message says'
+
+
+def test_stomp_banks_leaves_fs3_function_alone_when_the_run_found_stomp_mode(fs3_case):
+    knobs, seen = fs3_case
+    u = Fs3Modes(0, 'TAP/Tunr')
+    u.in_stomp = True
+    dt.t_stomp_banks(u)
+    assert seen == [(0, 'TAP/Tunr')] and not knobs and not u.dialled
+
+
+def test_the_ram_switch_reaches_the_cases(tmp_path, monkeypatch):
+    monkeypatch.setattr(dt, 'OUT', str(tmp_path))
+    monkeypatch.setattr(dt, 'MODE_WAIT', 0)
+    monkeypatch.setattr(hm, 'Session', lambda **kw: FakeSession())
+    monkeypatch.setattr(dt, 'Unit', lambda session: Modes(0, session=session))
+    rams = []
+    monkeypatch.setattr(dt, 'CASES', [('a', '', lambda u: rams.append(u.ram))])
+    assert dt.main(['--ram']) == 0 and dt.main([]) == 0
+    assert rams == [True, False]
 
 
 # Global Settings > Displays, page 1: LED Ring Brightness, then Tap LED Color in the stock Tap Tempo LED's slot (REPLACES = 26)
