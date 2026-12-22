@@ -51,7 +51,7 @@ To add features, set their switches (the [features page](https://wisemandenny.gi
 | [Real Block Names](https://wisemandenny.github.io/hxtra/web/features.html#real-block-names) | `HX_REAL_NAMES=1` |
 | [EXP Display](https://wisemandenny.github.io/hxtra/web/features.html#exp-display) | `HX_EXP_DISPLAY=1` |
 | [FX Loop Noise Gate](https://wisemandenny.github.io/hxtra/web/features.html#fx-loop-gate) | `HX_FX_GATE=1` |
-| [Noise Gate Input Sidechain](https://wisemandenny.github.io/hxtra/web/features.html#gate-sidechain) | `HX_GATE_SC=1` |
+| [Gate Input Sidechain](https://wisemandenny.github.io/hxtra/web/features.html#gate-sidechain) | `HX_GATE_SC=1` |
 | [Foot Switch Long Press](https://wisemandenny.github.io/hxtra/web/features.html#long-press) | `HX_LONG_PRESS=1` |
 | [Virtual Footswitches (FS6-10)](https://wisemandenny.github.io/hxtra/web/features.html#virtual-footswitches) | `HX_LONG_PRESS=1`, with Foot Switch Long Press |
 | [Looper](https://wisemandenny.github.io/hxtra/web/features.html#looper) | `HX_LOOPER=1` |
@@ -65,6 +65,8 @@ To add features, set their switches (the [features page](https://wisemandenny.gi
 | [Hold Sustain](https://wisemandenny.github.io/hxtra/web/features.html#hold-sustain) | `HX_HOLD_SUSTAIN=1` |
 | [NAM A2 Lite](https://wisemandenny.github.io/hxtra/web/features.html#nam-a2-lite) | `HX_NAM_SLOTS=3`, `2`, `1`, `0` (off); unset, the most that fit; the setup page offers 2 at most |
 | [Boot screen](#boot-screen) | `--splash`, `--splash-text` |
+
+Input Sidechain adds a knob to Noise Gate, Hard Gate and Horizon Gate. Set both `HX_GATE_SC=1` and `HX_FX_GATE=1` to add it to FX Loop and Return gates as well. The global **Input Sidechn** setting chooses between each block's saved knob and a force-input override; the override does not modify presets.
 
 Switches combine. The Metronome, the FX Loop gate, the GR meter, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks and the Hold Sustain block put code on the DSP, in the room NAM A2 Lite's blocks leave in Block 3 and in Entry 2, the DSP's boot stream (`python3 tools/block3.py` prints both; the Hold Sustain block fits only beside 1 NAM slot or none): `HX_NAM_SLOTS=3`, `2`, `1` or `0` sets how many NAM blocks can play at once (`0`: no NAM A2 Lite, which skips steps 1, 2 and 4), and unset, `build.py` takes the most that leave room for the features you turned on. A build whose DSP features don't fit beside `HX_NAM_SLOTS` stops with what they take and what is left. For example, every feature but the boot picture:
 

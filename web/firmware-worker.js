@@ -145,6 +145,7 @@ var SOURCES = [
   "src/m4/dsp_meter.s",
   "src/m4/exp_display.s",
   "src/m4/footswitch_view.s",
+  "src/m4/gate_sidechain.s",
   "src/m4/gr.s",
   "src/m4/hold_blink.inc",
   "src/m4/hold_time.inc",
@@ -169,6 +170,7 @@ var SOURCES = [
   "src/m4/strip.s",
   "src/m4/tap_color.s",
   "src/m4/tap_command.s",
+  "src/m4/trim_guard.inc",
   "src/m4/tuner.s",
   "src/m4/usb_input.s",
   "src/m4/usb_monitor.s",
@@ -399,15 +401,15 @@ async function build(stock, flags, slots, requestedUnit) {
            ["tools/patch_gate.py", "build/nam_lite.l6ia", "build/nam_lite_gate.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_gate.l6ia", "/repo/build/nam_lite.l6ia");
     }
-    if (flags.indexOf("HX_GATE_SC") >= 0) {
-      step(5, "Adding the kernel to the DSP program…",
-           ["tools/patch_sidechain.py", "build/nam_lite.l6ia", "build/nam_lite_sc.l6ia"]);
-      p.FS.rename("/repo/build/nam_lite_sc.l6ia", "/repo/build/nam_lite.l6ia");
-    }
     if (flags.indexOf("HX_USB_MONITOR") >= 0) {
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_usbmon.py", "build/nam_lite.l6ia", "build/nam_lite_usbmon.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_usbmon.l6ia", "/repo/build/nam_lite.l6ia");
+    }
+    if (flags.indexOf("HX_GATE_SC") >= 0) {
+      step(5, "Adding the kernel to the DSP program…",
+           ["tools/patch_sidechain.py", "build/nam_lite.l6ia", "build/nam_lite_sc.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_sc.l6ia", "/repo/build/nam_lite.l6ia");
     }
     if (flags.indexOf("HX_DIST_XOVER") >= 0) {      // as in build.py: after every step that adds a model, before patch_comp
       step(5, "Adding the Distortion Mix knobs…",

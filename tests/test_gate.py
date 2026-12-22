@@ -22,6 +22,7 @@ import patch_amp as pa
 import patch_click
 import patch_comp as pc
 import patch_gate as pg
+import patch_sidechain as sc
 import patch_menu as pm
 import sasm
 import ssim
@@ -42,9 +43,9 @@ def u2f(u):
 READER, CTRL, SRC, OUT = 0x90100, 0x90300, 0x7000, 0x7100   # the stand-in reader and control function; its jack and I2
 
 
-def dsp():
+def dsp(sidechain=False):
     """(sim, symbols) of fx_gate.asm with a stand-in reader copying 16 samples from SRC to I2, and a stand-in control function."""
-    src = pg.dsp_asm(0xe7a00, 0xe5200)
+    src = pg.dsp_asm(0xe7a00, 0xe5200, sidechain=sidechain)
     for k, v in (('ORIG', READER), ('ORIG_CTRL_2618', CTRL)):
         src, n = re.subn(r'(\.equ %s,\s*)0x[0-9a-fA-F]+' % k, r'\g<1>%#x' % v, src)
         assert n == 1, k
@@ -188,6 +189,64 @@ def test_a_full_table_takes_new_readers_in_the_first_entry():
         knobs(s, syms, 100 + k, True, -30.0, 0.1)
     tab = syms['G_TAB']
     assert [s.rd(tab + 6 * e) for e in range(8)] == [108] + list(range(101, 108))
+
+
+def test_input_sidechain_uses_fresh_capture_without_replacing_audio(monkeypatch):
+    monkeypatch.setenv('HX_FX_GATE', '1')
+    monkeypatch.setenv('HX_GATE_SC', '1')
+    s, syms = dsp(sidechain=True)
+    _, sc_syms = sasm.assemble(sc.dsp_asm(*block3.place(sc.FLAG)), 'sidechain')
+    seq, cap = sc_syms['SC_SEQ'], sc_syms['SC_CAP']
+    knobs(s, syms, 7, True, -30.0, 0.01)
+    knobs(s, syms, 9, True, -30.0, 0.01)
+    ctrl(s, syms, 7, pg.GATE_PID + 3, 1)
+    ctrl(s, syms, 9, pg.GATE_PID + 3, 1)
+    audio = [0.01] * 16
+    for i in range(16):
+        s.wr(cap + i, f2u(0.5))
+    for n in range(1, 201):
+        s.wr(seq, n)
+        a = block(s, syms, 7, audio)
+        b = block(s, syms, 9, audio)
+    assert a == pytest.approx(audio, abs=1e-5)
+    assert b == pytest.approx(audio, abs=1e-5)
+    for _ in range(200):
+        a = block(s, syms, 7, audio)  # stale capture falls back to quiet return
+    assert db(a) < -80
+    ctrl(s, syms, 9, pg.GATE_PID + 3, 0)
+    for n in range(201, 401):
+        s.wr(seq, n)
+        b = block(s, syms, 9, audio)
+    assert db(b) < -80
+
+
+def test_input_sidechain_new_reader_does_not_consume_old_capture(monkeypatch):
+    monkeypatch.setenv('HX_FX_GATE', '1')
+    monkeypatch.setenv('HX_GATE_SC', '1')
+    s, syms = dsp(sidechain=True)
+    _, capture = sasm.assemble(sc.dsp_asm(*block3.place(sc.FLAG)), 'sidechain')
+    s.wr(capture['SC_SEQ'], 5)
+    knobs(s, syms, 7, True, -30.0, 0.01)
+    ctrl(s, syms, 7, pg.GATE_PID + 3, 1)
+    assert s.rd(syms['G_TAB'] + 7) == 5
+
+
+def test_global_force_applies_to_fx_without_changing_its_knob(monkeypatch):
+    monkeypatch.setenv('HX_FX_GATE', '1')
+    monkeypatch.setenv('HX_GATE_SC', '1')
+    s, syms = dsp(sidechain=True)
+    _, capture = sasm.assemble(sc.dsp_asm(*block3.place(sc.FLAG)), 'sidechain')
+    knobs(s, syms, 7, True, -30.0, 0.01)
+    ctrl(s, syms, 7, pg.GATE_PID + 3, 0)
+    for i in range(16):
+        s.wr(capture['SC_CAP'] + i, f2u(0.5))
+    for force in (0, 1, 0):
+        s.wr(capture['SC_FORCE'], force)
+        for n in range(1, 201):
+            s.wr(capture['SC_SEQ'], s.rd(capture['SC_SEQ']) + 1)
+            audio = block(s, syms, 7, [0.01] * 16)
+        assert db(audio) > -41 if force else db(audio) < -80
+        assert s.rd(syms['G_TAB'] + 6) == 0
 
 
 def test_other_pids_go_to_the_stock_control_function():
@@ -373,6 +432,46 @@ def test_xl_gate_uses_shared_dsp_and_updates_its_model_tables():
 
 
 @pytest.mark.firmware
+@pytest.mark.parametrize('fixture', ['HX_STOMP_HXF', 'HX_STOMP_XL_HXF'])
+def test_fx_sidechain_models_and_shared_capture(fixture, monkeypatch):
+    path = os.environ.get(fixture)
+    if not path:
+        pytest.skip(f'{fixture} is not set')
+    monkeypatch.setenv('HX_FX_GATE', '1')
+    monkeypatch.setenv('HX_GATE_SC', '1')
+    stock = pa.load_l6ia_from_any(path)[0]
+    new = sc.patch_dsp(pg.patch_gate(pg.patch_dsp(stock, **QUIET), **QUIET), **QUIET)
+    info, w4, b0 = entries(new)
+    for model in pg.MODELS:
+        m = pa.find_model(info, model)
+        p = m['params'][-1]
+        assert (p['name'], p['displayName'], p['type'], p['default']) == ('InputSidechain', 'Input Sidechain', 1, 0)
+        b = pa.entry4_blob.blob(w4, m['blob_index'])
+        pins = [b[b[10] + 4 * k: b[10] + 4 * k + 4] for k in range(b[11])]
+        root_default = next(r for r in pins if r[1] == p['slot'] and b[r[0]:r[0] + 2] == [1, 0])
+        assert b[root_default[2] + 1] == f2u(0)
+        pm = b[b[6]: b[6] + b[7]]
+        nodes = [pm[pm[0] + 10 * k: pm[0] + 10 * k + 10] for k in range(pm[18])]
+        edges = [pm[pm[4] + 4 * k: pm[4] + 4 * k + 4] for k in range(pm[20])]
+        slots = [pm[pm[6] + 4 * k: pm[6] + 4 * k + 4] for k in range(pm[21])]
+        input_node = next(row[0] for row in slots if row[2] == p['slot'])
+        readers = pg.reader_slots(b, b0)
+        got = {b[pm[node[0]] + 1] for k, node in enumerate(nodes)
+               if node[3] == 1 and pm[node[0] + 1] == pg.GATE_PID + 3
+               and any(edge[0] == input_node and edge[1] == k for edge in edges)}
+        assert got == set(readers)
+        assert ui_counts(new, m['words'][2]) == (len(m['params']),) * 3
+        assert not pa.pmap_slots_without_param(pa.get_entry_swapped(new, 4), m['blob_index'], m['params'])
+    blocks = ldr_blocks(new)
+    for primitive in (sc.JACK, sc.METER):
+        assert len([b for t, _, b in blocks if t == 4 and len(b) == 8 and b[0] == primitive]) == 1
+    _, gate_syms = sasm.assemble(pg.dsp_asm(*pg.dsp_place()), 'gate')
+    _, capture_syms = sasm.assemble(sc.dsp_asm(*sc.dsp_place()), 'sidechain')
+    assert gate_syms['G_TAB'] + 8 * 8 <= pg.nw(pg.dsp_place()[1])
+    assert capture_syms['SC_CAP'] >= sc.dsp_place()[0]
+
+
+@pytest.mark.firmware
 def test_xl_menu_gate_allows_fx_loop_noise_gate():
     path = os.environ.get('HX_STOMP_XL_HXF')
     if not path:
@@ -417,6 +516,7 @@ def test_after_the_metronome_and_before_the_gr_knobs():
 GATE_BUILT_MD5 = {
     'HX_FX_GATE': '9a859946be09924a45103eb80a36af45',
     'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': '16b4a7918aa30f40f3795ea58e2ba03e',      # every DSP and model step, and an Entry 0 renamer
+    'HX_FX_GATE HX_GATE_SC HX_GR HX_CLICK HX_REAL_NAMES': '3d1b58a32ea3127d552535184417c82f',
 }
 
 
@@ -432,7 +532,8 @@ def test_gate_build(tmp_path, flags):
                        capture_output=True, text=True, cwd=ROOT, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert 'ALL OK' in r.stdout
-    assert r.stdout.count(': Gate, Threshold, Decay on slots') == len(pg.MODELS)
+    knob_log = ': Gate, Threshold, Decay and Input Sidechain on slots' if 'HX_GATE_SC' in flags else ': Gate, Threshold, Decay on slots'
+    assert r.stdout.count(knob_log) == len(pg.MODELS)
     assert hashlib.md5(out.read_bytes()).hexdigest() == GATE_BUILT_MD5[flags]
     assert len(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 3)) <= DEFAULT_E3
 

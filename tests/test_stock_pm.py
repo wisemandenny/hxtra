@@ -65,7 +65,7 @@ def test_the_room_counts_the_rest(flag):
 
 
 def test_block3s_room_gains_126_words():
-    assert {f: block3.cost(f) for f in block3.STOCK_PM} == {'HX_GR': 732, 'HX_GATE_SC': 249}     # 783 and 324 in Block 3 alone
+    assert {f: block3.cost(f) for f in block3.STOCK_PM} == {'HX_GR': 732, 'HX_GATE_SC': 456}
 
 
 @pytest.mark.parametrize('flag', block3.STOCK_PM)

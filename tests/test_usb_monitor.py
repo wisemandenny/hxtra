@@ -387,6 +387,7 @@ def test_um_phones_only_with_the_phones_block_built(phones):
     monitoring's own control wrapper takes K = U + 5 * H as no mode of its own and hands trim + 6000 dB to the stock trim."""
     class P:
         mods = features.load()
+        modules = {}
         values = {'usb_monitor': {}} | ({'phones_block': {}} if phones else {})
 
         def own_entry(self, *a):

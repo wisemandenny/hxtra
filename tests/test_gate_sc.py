@@ -1,6 +1,4 @@
-"""Input Sidechain on the Noise Gate block (issue #131): src/sharc/gate_sidechain.asm in ssim around a stand-in gate core, the knob and
-its writers, the Input block's source marks (tools/patch_sidechain.py), its place in Block 3 and the registry, its place among
-build.py's steps, and its feature (tools/features/gate_sidechain.py)."""
+"""Input Sidechain on Noise, Hard and Horizon Gates: DSP behavior, model writers, memory placement and firmware builds."""
 import hashlib
 import os
 import re
@@ -16,6 +14,7 @@ import features
 import m4cache
 import patch_amp as pa
 import patch_comp as pc
+import patch_diblend as pd
 import patch_gate as pg
 import patch_menu as pm
 import patch_sidechain as sc
@@ -32,15 +31,23 @@ f2u = pg.f2u
 # ---- the DSP code, in ssim
 
 CORE, CTRL, JACK, METER = 0x90100, 0x90300, 0x90400, 0x90500    # stand-ins: core, control function, jack reader, meter
+HARD_CORE, HARD_CTRL = 0x90600, 0x90700
+HORIZON_INIT = 0x90800
 MBUF = 0x7200                           # a meter's input at I1
 SIG, OUT, SEEN = 0x7000, 0x7100, 0x6f10  # a core's [signal, key] at I1, its I2, where the stand-in notes the I1 it got
 
 
-def dsp():
+def dsp(image=None, real_noise=False):
     """(sim, symbols) of gate_sidechain.asm with a stand-in core writing the key it was given (I1 + 16..) to I2, and a stand-in control
     function."""
     src = sc.dsp_asm(0xe7a00, 0xe5200)
-    for k, v in (('ORIG', CORE), ('ORIG_CTRL_2720', CTRL), ('ORIG_2A94', JACK), ('ORIG_2390', METER)):
+    redirects = (('ORIG_CTRL_2720', CTRL), ('ORIG_2A94', JACK), ('ORIG_2390', METER), ('ORIG_CTRL_23F0', HARD_CTRL),
+                 ('ORIG_CTRL_23A4', HARD_CTRL), ('ORIG_INIT_23A4', HORIZON_INIT), ('NEXT_CTRL_80', CTRL))
+    if not real_noise:
+        redirects += (('ORIG', CORE),)
+    if image is None:
+        redirects += (('ORIG_23F0', HARD_CORE),)
+    for k, v in redirects:
         src, n = re.subn(r'(\.equ %s,\s*)0x[0-9a-fA-F]+' % k, r'\g<1>%#x' % v, src)
         assert n == 1, k
     ret = '    I12 = DM(M7, I6);\n    JUMP (M14, I12) (DB);\n    NOP;\n    RFRAME;'
@@ -63,6 +70,23 @@ fr:   DM(I5, 1) = F3;
     R0 = 0x777;
     DM(FAKE_CTRL) = R0;
     RTS;
+.section pm {HARD_CORE:#x}
+    R3 = I1;
+    DM({SEEN:#x}) = R3;
+    I4 = I1;
+    MODIFY(I4, 16);
+    I5 = I2;
+    LCNTR = 16, DO hard_fr UNTIL LCE;
+      F3 = DM(I4, 1);
+hard_fr: DM(I5, 1) = F3;
+    RTS;
+.section pm {HARD_CTRL:#x}
+    R0 = 0x888;
+    DM(FAKE_CTRL) = R0;
+    RTS;
+.section pm {HORIZON_INIT:#x}
+    DM(FAKE_CTRL) = R4;
+    RTS;
 .section pm {JACK:#x}
     R0 = 0x555;
     DM(FAKE_CTRL + 1) = R0;
@@ -74,16 +98,19 @@ fr:   DM(I5, 1) = F3;
 """
     secs, syms = sasm.assemble(src, 'gate_sc_test')
     s = ssim.Sim()
+    if image is not None:
+        s.pm.update(image.pm)
+        s.dm.update(image.dm)
     s.load(secs)
     return s, syms
 
 
-def ctrl(s, syms, state, pid, value):
+def ctrl(s, syms, state, pid, value, entry='CTRL_2720'):
     """The control function as the framework calls it: pid R4, a pointer to the value R8, the state R12 (its first word the core's I0)."""
     s.wr(0x5000, value)
     s.wr(0x6000, state)
     s.u[4], s.u[8], s.u[12], s.u[3] = pid, 0x5000, 0x6000, 0x1234
-    s.call(syms['CTRL_2720'])
+    s.call(syms[entry])
     assert s.u[3] == 0x1234
 
 
@@ -121,7 +148,7 @@ def jack(s, syms):
     assert s.rd(0x6f01) == 0x555, 'the stock reader runs'
 
 
-def block(s, syms, state, key):
+def block(s, syms, state, key, entry='ENTRY_2720'):
     """One 16-sample call of the wrapped core with its own key `key` (its signal 0.5): the key the core used."""
     for k in range(16):
         s.wr(SIG + k, f2u(0.5))
@@ -130,7 +157,7 @@ def block(s, syms, state, key):
     for r in (0, 1, 2):
         s.u[r] = 0x100 + r
     saved = {k: s.u[k] for k in (0x14, 0x15, 0x24, 0x34, 0x35)}     # I4, I5, M4, L4, L5
-    s.call(syms['ENTRY_2720'])
+    s.call(syms[entry])
     assert [s.u[r] for r in (0, 1, 2)] == [0x100, 0x101, 0x102], 'R0..R2 as called'
     assert all(s.u[k] == v for k, v in saved.items() if k != 0x14 and k != 0x15), 'M4, L4, L5 as called'
     assert s.rd(SEEN) == SIG and s.u[0x11] != 0, 'the core gets its own I1'
@@ -177,6 +204,146 @@ def test_a_sidechained_gate_takes_the_inputs_key():
     assert block(s, syms, 9, ramp(0.7)) == ramp(0.2)
     input_block(s, syms, ramp(0.3), ramp(0.1))
     assert block(s, syms, 9, ramp(0.7)) == ramp(0.2)
+
+
+def test_hard_gate_uses_input_key_only_when_enabled():
+    s, syms = dsp()
+    ctrl(s, syms, 9, sc.SC_PID, f2u(1.0), entry='CTRL_23F0')
+    input_block(s, syms, ramp(0.2), ramp(0.2))
+    assert block(s, syms, 9, ramp(0.7), entry='ENTRY_23F0') == ramp(0.2)
+    ctrl(s, syms, 9, sc.SC_PID, 0, entry='CTRL_23F0')
+    input_block(s, syms, ramp(0.3), ramp(0.3))
+    assert block(s, syms, 9, ramp(0.7), entry='ENTRY_23F0') == ramp(0.7)
+    ctrl(s, syms, 9, 1, 0, entry='CTRL_23F0')
+    assert s.rd(syms['FAKE_CTRL']) == 0x888
+
+
+def test_noise_and_hard_gate_can_share_the_capture():
+    s, syms = dsp()
+    knob(s, syms, 9, True)
+    ctrl(s, syms, 10, sc.SC_PID, f2u(1.0), entry='CTRL_23F0')
+    input_block(s, syms, ramp(0.2), ramp(0.2))
+    assert block(s, syms, 9, ramp(0.7)) == ramp(0.2)
+    assert block(s, syms, 10, ramp(0.6), entry='ENTRY_23F0') == ramp(0.2)
+    assert block(s, syms, 10, ramp(0.6), entry='ENTRY_23F0') == ramp(0.6)
+
+
+@pytest.mark.parametrize('entry,control', [('ENTRY_2720', 'CTRL_2720'), ('ENTRY_23F0', 'CTRL_23F0')])
+def test_global_force_preserves_each_blocks_sidechain_selection(entry, control):
+    s, syms = dsp()
+    ctrl(s, syms, 9, sc.SC_PID, 0, entry=control)
+    input_block(s, syms, ramp(0.2), ramp(0.2))
+    assert block(s, syms, 9, ramp(0.7), entry=entry) == ramp(0.7)
+    s.wr(syms['SC_FORCE'], 1)
+    input_block(s, syms, ramp(0.2), ramp(0.2))
+    assert block(s, syms, 9, ramp(0.7), entry=entry) == ramp(0.2)
+    s.wr(syms['SC_FORCE'], 0)
+    input_block(s, syms, ramp(0.2), ramp(0.2))
+    assert block(s, syms, 9, ramp(0.7), entry=entry) == ramp(0.7)
+
+
+@pytest.mark.parametrize('trim', [-60.0, 0.0, 18.0])
+def test_global_carrier_changes_the_override_without_touching_trim(trim):
+    s, syms = dsp()
+    for mode in (1, 0, 1):
+        value = f2u((25 + mode) * 1000 + trim)
+        ctrl(s, syms, 9, 1, value, entry='CTRL_80_SC')
+        assert s.rd(syms['SC_FORCE']) == mode
+        assert s.rd(0x5000) == value
+
+
+@pytest.mark.parametrize('pid,value', [(2, 25000.0), (1, -60.0), (1, 1000.0), (1, 24000.0),
+                                       (1, 27000.0), (1, 30000.0), (1, 130000.0)])
+def test_global_carrier_forwards_other_control_values(pid, value):
+    s, syms = dsp()
+    s.wr(syms['SC_FORCE'], 1)
+    ctrl(s, syms, 9, pid, f2u(value), entry='CTRL_80_SC')
+    assert s.rd(syms['SC_FORCE']) == 1
+    assert s.rd(syms['FAKE_CTRL']) == 0x777
+    assert s.rd(0x5000) == f2u(value)
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('stock_env', ['HX_STOMP_HXF', 'HX_STOMP_XL_HXF'])
+@pytest.mark.parametrize('usb,phones', [(False, False), (True, False), (False, True), (True, True)])
+def test_global_carrier_wraps_the_existing_level_control(stock_env, usb, phones, monkeypatch):
+    import patch_phones
+    import patch_usbmon
+
+    path = os.environ.get(stock_env)
+    if not path:
+        pytest.skip(f'{stock_env} is not set')
+    monkeypatch.setenv('HX_NAM_SLOTS', '1')
+    monkeypatch.setenv('HX_GATE_SC', '1')
+    if usb:
+        monkeypatch.setenv('HX_USB_MONITOR', '1')
+    if phones:
+        monkeypatch.setenv('HX_PHONES_BLOCK', '1')
+    data = pa.load_l6ia_from_any(path)[0]
+    if phones:
+        data = patch_phones.add_phones(data, **QUIET)[0]
+    if usb:
+        data = patch_usbmon.patch_dsp(data, **QUIET)
+
+    def level(image):
+        entry = pa.l6ia.parse(image)[2]
+        raw = image[entry['payload_off']:entry['payload_off'] + entry['payload_len']]
+        return pd.registry_row(raw, pd.GAIN)[1]
+
+    before = level(data)
+    secs, syms = sasm.assemble(sc.dsp_asm(*sc.dsp_place(), next_ctrl=before[4]), 'sidechain')
+    result = sc.patch_dsp(data, **QUIET)
+    assert level(result) == before[:4] + [syms['CTRL_80_SC']] + before[5:]
+    blocks = ldr_blocks(result)
+    for section in secs:
+        if section.kind == 'pm':
+            assert (5, section.addr, tuple(pa.pack_init_l48(section.addr, section.words)[3:])) in blocks
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('stock_env', ['HX_STOMP_HXF', 'HX_STOMP_XL_HXF'])
+@pytest.mark.parametrize('on,capture', [(False, True), (True, True), (True, False)])
+@pytest.mark.parametrize('core', ['noise', 'hard'])
+@pytest.mark.parametrize('mode', [0, ssim.PEYEN, ssim.BDCST9, ssim.PEYEN | ssim.BDCST9])
+def test_gate_wrapper_matches_stock_core(stock_env, on, capture, core, mode):
+    import visa_dis
+    path = os.environ.get(stock_env)
+    if not path:
+        pytest.skip(f'{stock_env} is not set')
+    image = visa_dis.load(path)
+    wrapped, syms = dsp(image, real_noise=core == 'noise')
+    stock, _ = dsp(image, real_noise=core == 'noise')
+    other, _ = dsp(image, real_noise=core == 'noise')
+    entry, control, original = (('ENTRY_2720', 'CTRL_2720', sc.ORIG) if core == 'noise'
+                                else ('ENTRY_23F0', 'CTRL_23F0', sc.HARD_ORIG))
+    state, pmw = 0x7400, 0x8000
+    for s in (wrapped, stock, other):
+        values = ((f2u(10), f2u(0.9), 100000, 0) if core == 'noise'
+                  else (f2u(0.1), f2u(0.1), 4, 0, f2u(0.9), 100000))
+        for offset, value in enumerate(values):
+            s.wr(state + offset, value)
+        s.wr(pmw + 3, 32)
+        s.wr(pmw + 4, f2u(1))
+    ctrl(wrapped, syms, state, sc.SC_PID, f2u(on), entry=control)
+    different = False
+    for _ in range(8):
+        if capture:
+            input_block(wrapped, syms, [0.2] * 16, [0.2] * 16)
+        for s in (wrapped, stock, other):
+            reference_key = 0.2 if on and capture else 0.01
+            for k in range(16):
+                s.wr(SIG + k, f2u(0.5))
+                key = (0.01 if reference_key == 0.2 else 0.2) if s is other else (reference_key if s is stock else 0.01)
+                s.wr(SIG + 16 + k, f2u(key))
+            s.u[0x10], s.u[0x11], s.u[0x12], s.u[0x18] = state, SIG, OUT, pmw
+            s.u[0x41] = SIG
+            s.u[ssim.U_MODE1] = mode
+            s.call(syms[entry] if s is wrapped else original)
+            assert s.u[ssim.U_MODE1] == mode
+        assert [wrapped.rd(OUT + k) for k in range(16)] == [stock.rd(OUT + k) for k in range(16)]
+        assert [wrapped.rd(pmw + k) for k in range(39)] == [stock.rd(pmw + k) for k in range(39)]
+        different |= [stock.rd(pmw + k) for k in range(39)] != [other.rd(pmw + k) for k in range(39)]
+    assert different, 'the stock detector must react to the different key'
 
 
 def test_a_noise_gate_disarms_meters_that_didnt_run():
@@ -302,6 +469,10 @@ def test_the_core_enters_the_wrapper(sided):
     _, syms = pa.sasm.assemble(sc.dsp_asm(dm, pm), 'gate_sidechain.asm')
     rec = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == sc.CORE]
     assert rec[-1][4:6] == (syms['CTRL_2720'], syms['ENTRY_2720'])
+    hard = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == sc.HARD_CORE]
+    assert hard[-1][4:6] == (syms['CTRL_23F0'], syms['ENTRY_23F0'])
+    horizon = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == sc.HORIZON_CORE]
+    assert horizon[-1][1] == syms['INIT_23A4'] and horizon[-1][4:6] == (syms['CTRL_23A4'], syms['ENTRY_23A4'])
     jack = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == sc.JACK]
     assert jack[-1][5] == syms['ENTRY_2A94'] and jack[-1][4] == 0x60a5b9, 'the jack reader\'s control function stays stock'
     meter = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == sc.METER]
@@ -335,8 +506,10 @@ def test_the_knob_reaches_each_core(sided, model):
     pm, nodes, _, slots = pmap(b)
     node = next(s[0] for s in slots if s[2] == len(m['params']))
     assert nodes[node][3] == 0x0d
-    cores = sc.core_slots(b0, pa.entry4_blob.top_type(b))
-    assert cores == ([3, 7] if 'Stereo' in model else [3])
+    core = sc.HORIZON_CORE if 'HorizonGate' in model else sc.HARD_CORE if 'HardGate' in model else sc.CORE
+    cores = sc.core_slots(b0, pa.entry4_blob.top_type(b), core)
+    assert cores == (([5, 16] if 'Stereo' in model else [8]) if 'HorizonGate' in model
+                     else ([3, 7] if 'Stereo' in model else [3]))
     assert writes(b, sc.SC_PID) == {((c,), sc.SC_PID, node) for c in cores}
     pins = [b[b[10] + 4 * k: b[10] + 4 * k + 4] for k in range(b[11])]
     assert {r[1]: b[r[2] + 1] for r in pins if b[r[0]: r[0] + 2] == [1, 0]}[len(m['params'])] == 0
@@ -445,8 +618,8 @@ def test_after_the_fx_gate_and_before_the_gr_knobs():
 
 
 SC_BUILT_MD5 = {
-    'HX_GATE_SC': '45be8ab2f5acd2a8cbf21894ca119a36',
-    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '9ed7a355834c90576c701d56f4ba9543',  # every DSP step
+    'HX_GATE_SC': 'dd51d55454cd0f3bd773d5fdfc683c05',
+    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '2da585ecaad41169f371528f42710186',
 }
 
 
@@ -467,10 +640,15 @@ def test_sidechain_build(tmp_path, flags):
     assert len(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 3)) <= DEFAULT_E3
 
 
+DSP_ORDER = ('patch_phones', 'patch_gate', 'patch_usbmon', 'patch_sidechain', 'patch_dist', 'patch_autogain',
+             'patch_diblend', 'patch_iometer', 'patch_comp', 'e4_compact')
+
+
 def test_build_runs_it_after_the_fx_gate_and_before_the_gr_knobs(tmp_path, monkeypatch):
-    monkeypatch.delenv('HX_GATE_SC', raising=False)
-    ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', {'HX_FX_GATE': '1', 'HX_GATE_SC': '1', 'HX_GR': '1'})
-    assert ran.index('tools/patch_gate.py') < ran.index('tools/patch_sidechain.py') < ran.index('tools/patch_comp.py')
+    flags = ('HX_PHONES_BLOCK', 'HX_FX_GATE', 'HX_USB_MONITOR', 'HX_GATE_SC', 'HX_DIST_XOVER', 'HX_DI_BLEND', 'HX_IO_METER', 'HX_GR')
+    ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', dict.fromkeys(flags, '1') | {'HX_NAM_SLOTS': '0'})
+    steps = [ran.index(f'tools/{name}.py') for name in DSP_ORDER]
+    assert steps == sorted(steps)
 
 
 def test_build_without_the_flag_has_no_sidechain(tmp_path, monkeypatch):
@@ -480,8 +658,8 @@ def test_build_without_the_flag_has_no_sidechain(tmp_path, monkeypatch):
 
 def test_web_worker_runs_it_after_the_fx_gate_and_before_the_gr_knobs():
     js = (ROOT / 'web/firmware-worker.js').read_text()
-    at = lambda s: js.index(s, js.index('step(5,'))
-    assert at('"tools/patch_gate.py", "build/') < at('"tools/patch_sidechain.py", "build/') < at('"tools/patch_comp.py", "build/')
+    steps = [js.index(f'"tools/{name}.py", "build/', js.index('step(5,')) for name in DSP_ORDER]
+    assert steps == sorted(steps)
     assert 'flags.indexOf("HX_GATE_SC")' in js
     for f in ('tools/patch_sidechain.py', 'tools/features/gate_sidechain.py', 'src/sharc/gate_sidechain.asm'):
         assert f'"{f}"' in js
@@ -494,4 +672,5 @@ def test_off_unless_asked_for():
     assert gate_sidechain.FLAG not in m4cache.web_flags() + m4cache.web_options() and gate_sidechain.FLAG in m4cache.web_dsp()
     assert gate_sidechain not in features.enabled(mods, {})
     assert gate_sidechain in features.enabled(mods, {'HX_GATE_SC': '1'})
-    assert not hasattr(gate_sidechain, 'apply') and not hasattr(gate_sidechain, 'SETTINGS')
+    assert callable(gate_sidechain.apply)
+    assert gate_sidechain.SETTINGS[0].values == (b'Per Blk', b'Force In')

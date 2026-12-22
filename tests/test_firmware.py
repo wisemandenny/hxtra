@@ -122,8 +122,8 @@ def test_xl_nam_and_ported_features_build_together(tmp_path, monkeypatch):
     run("tools/patch_amp.py", "patch", menu, kernel, "--asm", asm)
     image = patch_click.add_click(kernel.read_bytes(), log=lambda *_: None)[0]
     image = patch_gate.patch_gate(patch_gate.patch_dsp(image, log=lambda *_: None), log=lambda *_: None)
-    image = patch_sidechain.patch_sidechain(patch_sidechain.patch_dsp(image, log=lambda *_: None), log=lambda *_: None)
     image = patch_usbmon.patch_dsp(image, log=lambda *_: None)
+    image = patch_sidechain.patch_sidechain(patch_sidechain.patch_dsp(image, log=lambda *_: None), log=lambda *_: None)
     output = tmp_path / "xl.l6ia"
     output.write_bytes(image)
     info = pa.parse_entry3_full(pa.get_entry_swapped(image, 3))

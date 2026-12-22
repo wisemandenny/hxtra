@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""patch_sidechain.py - Input Sidechain on the Noise Gate block (issue #131): its gate keyed by the input, not by its own signal.
+"""patch_sidechain.py - Input Sidechain on Noise, Hard and Horizon Gates (issue #131).
 
 usage: patch_sidechain.py <in .hxf | L6IA> <out .hxf | L6IA> [--donor stock.hxf]
 
-The Noise Gate (mono and stereo) gets one knob after its own, Input Sidechain (Off by default). On, its gate opens and closes on
+Noise, Hard and Horizon Gates (mono and stereo) get one knob after their own, Input Sidechain (Off by default). On, each opens and closes on
 what the Input block's gate hears (the input, L and R summed) while it still gates the signal reaching it, so a gate after drive
-follows the clean guitar. src/sharc/gate_sidechain.asm wraps the Noise Gate's gate core, primitive 0x2720, the Input block's jack
+follows the clean guitar. src/sharc/gate_sidechain.asm wraps their cores, primitives 0x2720, 0x23f0 and 0x23a4, the Input block's jack
 reader, primitive 0x2a94, and the meter, primitive 0x2390: the jack reader arms the next two meters, the Input block's on L and
 R ahead of its gate, which capture the key whether Input Gate is on or off. Blobs write no deeper than one level (17,132 stock
 writers), so nothing inside the Input block can be marked by a writer:
   Entry 2: gate_sidechain.asm in Block 3 where tools/block3.py places it (dsp_place), but for its control function CTRL_2720, which goes
-           in stock code no stock graph runs (block3.STOCK_PM); 0x2720's process and control functions and the process
+           in stock code no stock graph runs (block3.STOCK_PM); the gate cores' process and control functions and the process
            functions of 0x2a94 and 0x2390 entering it.
-  Entry 4: each Noise Gate blob gets the knob's input node, a root default and a writer to each of its cores as pid SC_PID.
+  Entry 4: each gate blob gets the knob's input node, a root default and a writer to each of its cores as pid SC_PID.
   Entry 3: the knob's parameter and state records, copied from the Input block's noiseGate (a bool) with names of its own.
-  Entry 0: each Noise Gate's UI Model Info Table row counts the knob, and its Static Model Table cost rises by SC_COST a core.
-Run it after tools/patch_gate.py (both rebuild Entry 3's string section) and before tools/patch_comp.py.
+  Entry 0: each gate's UI Model Info Table row counts the knob, and its Static Model Table cost rises by SC_COST a core.
+The Level control wrapper receives the global preference without changing preset knobs. Run after tools/patch_gate.py (both rebuild
+Entry 3's string section), USB monitoring and Phones, and before tools/patch_comp.py and DI Blend so their control wrappers chain.
 """
 import argparse
 import os
@@ -24,26 +25,33 @@ import struct
 import block3
 import patch_amp as pa
 import patch_comp as pc
+import patch_diblend as pd
 import patch_gate as pg
 import nam_multi
 
 FLAG = 'HX_GATE_SC'
 ASM = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sharc', 'gate_sidechain.asm')
 CORE, ORIG, ORIG_CTRL = 0x2720, 0x8e8f2, 0x614b8b      # the gate core, its stock process code and control function
+HARD_CORE, HARD_ORIG, HARD_CTRL = 0x23f0, 0x8d956, 0x60fccb
+HORIZON_CORE, HORIZON_ORIG, HORIZON_CTRL = 0x23a4, 0x8d6bd, 0x60ec3e
+HORIZON_INIT = 0x60ecd4
 JACK, JACK_ORIG = 0x2a94, 0x8cdbb   # the jack reader, only in the Input block, and its stock process code
 METER, METER_ORIG = 0x2390, 0x8da6a     # the meter, the Input block's on L and R after its jack readers, and its process code
 SC_PID = 100                        # gate_sidechain.asm's: Input Sidechain
-MODELS = ('HD2_GateNoiseGateMono', 'HD2_GateNoiseGateStereo')
+MODELS = ('HD2_GateNoiseGateMono', 'HD2_GateNoiseGateStereo',
+          'HD2_GateHardGateMono', 'HD2_GateHardGateStereo',
+          'HD2_GateHorizonGateMono', 'HD2_GateHorizonGateStereo')
 INPUT_MODEL = pg.INPUT_MODEL
 KNOB = 'InputSidechain'
 META = {'false': 'Off', 'true': 'On', 'displayName': 'Input Sidechain', 'displayNameShort': 'Input SC'}
 SC_COST = 10                        # a core: ~100 cycles a 16-sample block [hypothesis: not measured]
 
 
-def dsp_asm(dm, pm):
+def dsp_asm(dm, pm, next_ctrl=pd.GAIN_CTRL):
     """gate_sidechain.asm with its data at dm and its code at pm, CTRL_2720 at block3.STOCK_PM's."""
     return (open(ASM).read().replace('SC_DM_BASE', f'{dm:#x}').replace('SC_PM_BASE', f'{pm:#x}')
-            .replace('SC_CTRL_PM', f'{block3.stock_pm(FLAG):#x}'))
+            .replace('SC_CTRL_PM', f'{block3.stock_pm(FLAG):#x}')
+            .replace('.equ NEXT_CTRL_80, 0x60f3e2', f'.equ NEXT_CTRL_80, {next_ctrl:#x}'))
 
 
 def dsp_size():
@@ -59,26 +67,36 @@ def dsp_place():
 
 def patch_dsp(l6ia_bytes, log=print):
     """Entry 2: gate_sidechain.asm at dsp_place(), and the core's process and control functions and the jack reader's process entering it."""
-    dm, pm = dsp_place()
-    secs, syms = pa.sasm.assemble(dsp_asm(dm, pm), 'gate_sidechain.asm')
     entries = pa.l6ia.parse(l6ia_bytes)
     e2 = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
+    gain_addr, gain_row = pd.registry_row(e2, pd.GAIN)
+    dm, pm = dsp_place()
+    secs, syms = pa.sasm.assemble(dsp_asm(dm, pm, gain_row[4]), 'gate_sidechain.asm')
     block3.check_stock_pm(FLAG, e2, secs)
     ldr = []
     for sec in secs:
         ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
         log(f"[+] Entry 2: sidechain {len(sec.words)} {'instructions' if sec.kind == 'pm' else 'words'} @ {sec.kind.upper()} {sec.addr:#x}")
     ldr += pa.wrap_primitive(e2, f'{CORE:#x}:{ORIG:#x}', syms['ENTRY_2720'], (ORIG_CTRL, syms['CTRL_2720']))
+    ldr += pa.wrap_primitive(e2, f'{HARD_CORE:#x}:{HARD_ORIG:#x}', syms['ENTRY_23F0'], (HARD_CTRL, syms['CTRL_23F0']))
+    horizon = pa.wrap_primitive(e2, f'{HORIZON_CORE:#x}:{HORIZON_ORIG:#x}', syms['ENTRY_23A4'],
+                                (HORIZON_CTRL, syms['CTRL_23A4']))
+    assert horizon[0:2] == [4, 8] and horizon[4] == HORIZON_INIT
+    horizon[4] = syms['INIT_23A4']
+    ldr += horizon
     ldr += pa.wrap_primitive(e2, f'{JACK:#x}:{JACK_ORIG:#x}', syms['ENTRY_2A94'])
     ldr += pa.wrap_primitive(e2, f'{METER:#x}:{METER_ORIG:#x}', syms['ENTRY_2390'])
+    if gain_row[4] == syms['CTRL_80_SC']:
+        raise SystemExit("0x80's control function is already the gate sidechain wrapper")
+    ldr += pa.pack_init_l32(gain_addr, gain_row[:4] + [syms['CTRL_80_SC']] + gain_row[5:])
     new, _, _ = pa.l6ia.rebuild_archive(l6ia_bytes, {2: pa.l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})
     return new
 
 
-def core_slots(b0, comp):
+def core_slots(b0, comp, core=CORE):
     """The node-tree slots of the composite's gate cores."""
     members = pa.entry4_blob.parse_composite(b0, comp)['members']
-    return [k + 1 for k, m in enumerate(members) if m['type_id'] == CORE]
+    return [k + 1 for k, m in enumerate(members) if m['type_id'] == core]
 
 
 def knob_record(info):
@@ -101,7 +119,10 @@ def patch_sidechain(l6ia_bytes, models=MODELS, log=print):
     for name in models:
         m = pa.find_model(pa.parse_entry3_full(e3), name)
         b = pa.entry4_blob.blob(struct.unpack('<%dI' % (len(e4) // 4), e4), m['blob_index'])
-        cores = core_slots(b0, pa.entry4_blob.top_type(b))
+        core = HORIZON_CORE if name in MODELS[4:] else HARD_CORE if name in MODELS[2:4] else CORE
+        cores = core_slots(b0, pa.entry4_blob.top_type(b), core)
+        if not cores:
+            raise ValueError(f'{name}: no {core:#x} gate cores for Input Sidechain')
         e3, first, old = pg.e3_add_gate(e3, name, S, [knob])
         e4 = pc.e4_replace_blob(e4, m['blob_index'], pg.blob_add_gate(b, first, cores, default, pid=SC_PID))
         e0 = pc.e0_set_param_counts(e0, m['words'][2], old, old + 1)

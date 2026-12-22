@@ -29,7 +29,7 @@ Steps:
      Sustain block; with HX_MIDI_BLOCK=1, tools/patch_midi.py: the MIDI block;
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
-     the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
+     the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: gate Input Sidechain;
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mode and Mix on the mono distortions, and tools/patch_autogain.py:
        Global Setting Auto-Gain's DSP code;
      with HX_IO_METER=1 (HX Stomp only), tools/patch_iometer.py: the I/O meters' DSP code;
@@ -162,11 +162,12 @@ def main():
     if os.environ.get("HX_FX_GATE"):
         run(py, "tools/patch_gate.py", image, titled)
         os.replace(titled, image)
-    if os.environ.get("HX_GATE_SC"):
-        run(py, "tools/patch_sidechain.py", image, titled)
-        os.replace(titled, image)
     if os.environ.get("HX_USB_MONITOR"):
         run(py, "tools/patch_usbmon.py", image, titled)
+        os.replace(titled, image)
+    if os.environ.get("HX_GATE_SC"):
+        # Wrap the Level control after USB monitoring and Phones so its carrier cannot reach stock control.
+        run(py, "tools/patch_sidechain.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_DIST_XOVER"):
         if unit != "HX_Stomp":
@@ -174,7 +175,6 @@ def main():
         # after every step that adds a model, before patch_comp: its knobs live in the tails those steps rebuild
         run(py, "tools/patch_dist.py", image, titled)
         os.replace(titled, image)
-        # after patch_usbmon and patch_phones, before patch_diblend: DI Blend's wrapper of the Level gain's control function is outermost
         run(py, "tools/patch_autogain.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_DI_BLEND"):
