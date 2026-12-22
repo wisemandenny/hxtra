@@ -440,13 +440,13 @@ def test_after_the_fx_gate_and_before_the_gr_knobs():
     info = entries(out)[0]
     assert [p['name'] for p in pa.find_model(info, 'HD2_ReturnMono1')['params']][-3:] == [k[0] for k in pg.KNOBS]
     assert [p['name'] for p in pa.find_model(info, sc.MODELS[1])['params']][-1] == sc.KNOB
-    assert [p['name'] for p in pa.find_model(info, pc.COMP_MODELS[0][0])['params']][-3:] == [k[0] for k in pc.GR_KNOBS]
+    assert [p['name'] for p in pa.find_model(info, pc.COMP_MODELS[0])['params']][-3:] == [k[0] for k in pc.GR_KNOBS]
     assert len(pa.get_entry_swapped(out, 3)) <= DEFAULT_E3
 
 
 SC_BUILT_MD5 = {
-    'HX_GATE_SC': '45be8ab2f5acd2a8cbf21894ca119a36',
-    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '9ed7a355834c90576c701d56f4ba9543',  # every DSP step
+    'HX_GATE_SC': 'e7d0ffe3622bf6301dd79d9cb0d83231',
+    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '4268a0c6e5975c487552885b3659cd05',  # every DSP step
 }
 
 

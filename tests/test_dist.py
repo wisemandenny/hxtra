@@ -726,8 +726,6 @@ def test_web_worker_compacts_where_build_py_does():
     at = lambda s: js.index(s, js.index('step(5,'))
     assert at('"tools/patch_comp.py", "build/') < at('"tools/e4_compact.py", "build/') < at('"tools/l6ia_verify.py", "build/')
     assert '"tools/e4_compact.py",\n' in js
-    e4 = js.index('"tools/e4_compact.py", "build/')
-    assert js.rindex('flags.indexOf("HX_DIST_XOVER")', 0, e4) > js.rindex('flags.indexOf("HX_GR")', 0, e4)
 
 
 # ---- build.py, the web page and the feature switch
@@ -1070,11 +1068,11 @@ def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full, monkeypatch):
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': '9e0d91f018c12e188c8600343078d2f0',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': 'a1e9578c6746a07ac2d4f045944e3862',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': 'e532361398622a5cc910d41331911757',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': '0a44d75da0fa13a620e1eca23140132b',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '98b5add4706ec3e9b4f8db3cb5b20291',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '32d074cc360bb32521746af433bf878a',
 }
 
 

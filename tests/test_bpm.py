@@ -11,7 +11,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import bpm, footswitch_view, gr, tuner
-from firmware import assert_virtual, branch_target, menu_entry0, reader, stock_e0
+from firmware import assert_virtual, branch_target, menu_entry0, reader, stock_e0, without_gr
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = (4, 5, 2, 1)                # Font's values as font numbers: XL 35 Bold, L 41 Lite, M 28 Bold, S 21 Reg; then Off
@@ -49,7 +49,8 @@ def build(e0, extra=(), monkeypatch=None):
         return m
 
     monkeypatch.setattr(pm.Patch, 'module', module)
-    mods = sorted(features.load() + list(extra), key=lambda f: (getattr(f, 'ORDER', 100), features.name(f)))
+    # GR, in every build, chains the same paints
+    mods = sorted(without_gr() + list(extra), key=lambda f: (getattr(f, 'ORDER', 100), features.name(f)))
     new, on = menu_entry0(e0, mods, {'HX_TUNER': '1', 'HX_BPM': '1'})
     assert 'bpm' in [features.name(m) for m in on]
     return new, seen['src/m4/bpm.s']
@@ -452,9 +453,9 @@ def test_xl_builds_the_supported_bpm_settings(monkeypatch):
     for site in bpm.XL.store_write_calls:      # a tempo write repaints, as on the HX Stomp
         assert branch_target(site, original(site, 4)) == bpm.XL.store_write
         assert branch_target(site, read(site, 4)) != bpm.XL.store_write
-    for site in (*gr.PEDAL_LOCKS, *gr.PEDAL_SYNCS):    # BPM alone keeps Pedal Edit's transition lock order
+    for site in (*gr.PEDAL_LOCKS, *gr.PEDAL_SYNCS):    # Pedal Edit's transition lock order
         assert read(site, 4) != original(site, 4), hex(site)
-    assert read(gr.PEDAL_PAINT_LIT, 4) == original(gr.PEDAL_PAINT_LIT, 4)
+    assert read(gr.PEDAL_PAINT_LIT, 4) != original(gr.PEDAL_PAINT_LIT, 4)      # the GR meter, in every build
 
 
 def bits(f):

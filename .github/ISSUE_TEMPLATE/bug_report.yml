@@ -67,7 +67,7 @@ body:
       label: Optional features on in your build
       description: Tick every one you left checked on the setup page (or switched on with build.py). Leave them all empty if you turned them all off. An HX Stomp XL build from the setup page has the gain reduction meter, the Metronome, the FX Loop gate, Input Sidechain and USB monitoring, and Real block names if you ticked it.
       options:
-        - label: Gain reduction meter (HX_GR)
+        - label: Gain reduction meter (every build)
         - label: DI Blend on the Output block (HX_DI_BLEND)
         - label: Metronome block (HX_CLICK)
         - label: Noise gate in the FX Loop and Return blocks (HX_FX_GATE)

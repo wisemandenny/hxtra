@@ -12,7 +12,7 @@ or in --work's directory: builds that run at once each need their own (tools/m4c
 
 NAM A2 Lite runs as up to three blocks at once, each playing its own capture from a User IR slot.
 HX_NAM_SLOTS=3, 2, 1 or 0 sets how many (0: no NAM A2 Lite); unset, the most that
-leave room in Block 3 for the DSP features that are on (tools/block3.py: HX_GR=1 gives 2). The block's title shows the selected IR's name.
+leave room in Block 3 for the DSP features that are on (tools/block3.py). The block's title shows the selected IR's name.
 Amp > NAM > NAM A2 Lite, ten knobs: Input, Treble, Output, Polarity, Bass,
 Mid, Model, Mid Freq, Q, High Cut. See STEPS.
 
@@ -33,7 +33,7 @@ Steps:
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mode and Mix on the mono distortions, and tools/patch_autogain.py:
        Global Setting Auto-Gain's DSP code;
      with HX_IO_METER=1 (HX Stomp only), tools/patch_iometer.py: the I/O meters' DSP code;
-     with HX_GR=1, tools/patch_comp.py: the GR meter's compressor knobs and DSP code;
+     and always tools/patch_comp.py: the GR meter's compressor knobs;
      with HX_DIST_XOVER=1, last, tools/e4_compact.py: Entry 4 without dead copies, and the space each limited part uses)
   4. tools/l6ia_verify.py: every checksum of the result
   5. tools/hxf.py pack: the .hxf
@@ -186,10 +186,9 @@ def main():
         # after patch_diblend: its wrappers hand on to what DI Blend's leave in the registry
         run(py, "tools/patch_iometer.py", image, titled)
         os.replace(titled, image)
-    if os.environ.get("HX_GR"):
-        # last: every step that adds a model rebuilds the Entry 3 and 4 tails the knobs live in
-        run(py, "tools/patch_comp.py", image, titled)
-        os.replace(titled, image)
+    # always, after every step that adds a model: each rebuilds the Entry 3 and 4 tails the knobs live in
+    run(py, "tools/patch_comp.py", image, titled)
+    os.replace(titled, image)
     if os.environ.get("HX_DIST_XOVER"):
         # last on Entry 4: drops the dead copies later steps leave behind patch_dist's compact layout, and reports the space used
         run(py, "tools/e4_compact.py", image, titled, "--report", hex(E3_MAX))

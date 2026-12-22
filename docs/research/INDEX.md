@@ -64,7 +64,7 @@ Before writing anything, read [conventions.md](conventions.md): the status tags,
 
 | note | covers | read it when |
 |---|---|---|
-| [features/gr-meter.md](features/gr-meter.md) | the GR meter end to end: knobs, DSP wrapper, frame words, M4 drawing | working on the GR meter, or another DSP-measured display |
+| [features/gr-meter.md](features/gr-meter.md) | the GR meter end to end: knobs, the compressors' gain events, M4 drawing | working on the GR meter, or on another block event the M4 can subscribe to |
 | [features/gr-meter-log.md](features/gr-meter-log.md) | every GR meter image and its result, in order | checking whether an idea was already tried |
 | [features/dsp-meter.md](features/dsp-meter.md) | per-block DSP cost in the Edit view and the model browser | working on the DSP meter |
 | [features/dsp-meter-log.md](features/dsp-meter-log.md) | the DSP meter's images and results | checking what was tried |

@@ -199,14 +199,14 @@ def test_other_pids_go_to_the_stock_control_function():
     assert s.rd(syms['G_TAB']) == 0
 
 
-def test_dsp_sits_under_the_metronome_and_over_the_gr_meter():
-    env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_GR': '1'}
+def test_dsp_sits_under_the_metronome_and_over_usb_monitoring():
+    env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_USB_MONITOR': '1'}
     dm, pm = block3.place('HX_FX_GATE', env)
     n_dm, n_pm = pg.dsp_size()
     click = block3.place('HX_CLICK', env)[1]
     assert dm + n_dm == pg.nw(pm) and pm + n_pm <= click and pm % 2 == 0
-    gr_dm, gr_pm = block3.place('HX_GR', env)
-    assert gr_dm < dm and pg.nw(gr_pm) < dm and gr_dm >= block3.room(2)[0]
+    usb_dm, usb_pm = block3.place('HX_USB_MONITOR', env)
+    assert usb_dm < dm and pg.nw(usb_pm) < dm and usb_dm >= block3.room(block3.slots(env))[0]
 
 
 # ---- the firmware tools/patch_gate.py builds
@@ -410,13 +410,13 @@ def test_after_the_metronome_and_before_the_gr_knobs():
     info = entries(out)[0]
     assert pa.find_model(info, patch_click.NAME)
     assert [p['name'] for p in pa.find_model(info, 'HD2_ReturnMono1')['params']][-3:] == [k[0] for k in pg.KNOBS]
-    assert [p['name'] for p in pa.find_model(info, pc.COMP_MODELS[0][0])['params']][-3:] == [k[0] for k in pc.GR_KNOBS]
+    assert [p['name'] for p in pa.find_model(info, pc.COMP_MODELS[0])['params']][-3:] == [k[0] for k in pc.GR_KNOBS]
     assert len(pa.get_entry_swapped(out, 3)) <= DEFAULT_E3
 
 
 GATE_BUILT_MD5 = {
-    'HX_FX_GATE': '9a859946be09924a45103eb80a36af45',
-    'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': '16b4a7918aa30f40f3795ea58e2ba03e',      # every DSP and model step, and an Entry 0 renamer
+    'HX_FX_GATE': '6c212b703402a767ebe17512994a3025',
+    'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': '96b56c7bdd705d85169564923fc90df9',      # every DSP and model step, and an Entry 0 renamer
 }
 
 

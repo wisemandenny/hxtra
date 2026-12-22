@@ -12,7 +12,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import breathing_line as bl, footswitch_view, gr
-from firmware import assert_virtual, branch_target, menu_entry0, reader, stock_e0
+from firmware import assert_virtual, branch_target, menu_entry0, reader, stock_e0, without_gr
 
 RATES = [round(2 ** 32 / (ms * 1000)) for ms in (8000, 6000, 4800, 4000, 3200, 2500, 2000, 1500, 1100, 800)]
 
@@ -232,7 +232,7 @@ def test_xl_stock_menu_hides_the_divider_and_panel_0_is_no_panel():
 @pytest.mark.firmware
 def test_build_serves_the_settings_virtually_and_hooks_the_paint_and_the_tick():
     e0 = stock_e0()
-    new, on = menu_entry0(e0, None, {'HX_BREATHING_LINE': '1'})
+    new, on = menu_entry0(e0, without_gr(), {'HX_BREATHING_LINE': '1'})     # GR, in every build, hooks the Edit paint
     assert 'breathing_line' in [features.name(m) for m in on]
     for s in bl.SETTINGS:
         assert_virtual(new, bl, s)
@@ -259,7 +259,7 @@ def test_a_build_with_the_gr_meter_hands_the_line_its_shown_word(monkeypatch):
         f'.equ GR_SHOWN, {data + gr.SHOWN:#x}\n.equ GR_LAYOUT, {data + gr.LAYOUT:#x}\n'
         f'.equ GR_EDIT_DRAWN, {data + gr.DRAWN:#x}\n')
     seen.clear()
-    menu_entry0(stock_e0(), None, {'HX_BREATHING_LINE': '1'})
+    menu_entry0(stock_e0(), without_gr(), {'HX_BREATHING_LINE': '1'})
     assert seen['src/m4/breathing_line.s'][1]['gr.inc'] == (
         '.equ GR_SHOWN, 0x0\n.equ GR_LAYOUT, 0x0\n.equ GR_EDIT_DRAWN, 0x0\n')
 
@@ -882,7 +882,7 @@ def test_line_hides_for_a_middle_gr_meter(line_gr):
 
 @pytest.mark.parametrize('view', ['home', 'edit'])
 def test_line_hides_for_gr_show_db_and_number_at_any_position(line_gr, view):
-    """Show dB's number (bit 4, and Number, which sets it too) sits on the middle line whatever the meter's Position: the line hides
+    """Show dB's number (bit 4, and Number, which sets it too) shows whatever the meter's Position: the line hides
     while it shows and comes back once it is off."""
     line_gr.m.u32(GR_SHOWN, 1)
     layout = 0x8a000000 | 1 << 8 | 0x10                     # Top, Show dB
