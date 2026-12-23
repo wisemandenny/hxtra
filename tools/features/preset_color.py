@@ -42,6 +42,11 @@ XL = {
     'paint_pointer': (0x28d99a44, 0x28dcc98d),
     'tile_build': (0x28dcb6ec, bytes.fromhex('2de9f04f054699b0')),     # (view, tile, preset): image, then the texts over it
     'bank_places': (0x28e411ec, bytes.fromhex('ff0203ff0001')),        # each Play tile's place in the bank, 0xff for none
+    # The stock select 0x28df8414 (base 0x2822c8a0 + 0x5000): the slot it loads at +0x410 before the load, the current one at +0x418
+    # after it, so This Preset (set as the load starts) belongs to the loading slot while the old one is still current
+    'select': ((0x28df841c, bytes.fromhex('08f5a046')), (0x28df8550, bytes.fromhex('a0c82228')),
+               (0x28df8442, bytes.fromhex('c6f81074')), (0x28df84a2, bytes.fromhex('c6f81874'))),
+    'pending_slot': 0x28231cb0,
 }
 
 
@@ -91,10 +96,11 @@ def xl_add_tiles(e7, e8):
     return selected, dimmed
 
 
-def xl_include(preset_lit, selected, dimmed):
+def xl_include(preset_lit, selected, dimmed, preset_found, preset_global):
     selected_words = ', '.join(f'{value:#x}' for value in selected)
     dim_words = ', '.join(f'{value:#x}' for value in dimmed)
-    return (f'.equ PRESET_LIT, {preset_lit | 1:#x}\n'
+    return (f'.equ PRESET_LIT, {preset_lit | 1:#x}\n.equ PRESET_FOUND, {preset_found | 1:#x}\n'
+            f'.equ PRESET_GLOBAL, {preset_global | 1:#x}\n.equ PENDING_SLOT, {XL["pending_slot"]:#x}\n'
             f'.macro XL_SELECTED_IDS\n    .hword {selected_words}\n.endm\n'
             f'.macro XL_DIM_IDS\n    .hword {dim_words}\n.endm\n')
 
@@ -104,7 +110,7 @@ def apply(p):
     if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base:
         selected, dimmed = xl_add_tiles(p.entry(7), p.entry(8))
         xl = p.module(XL_MODULE, inc={
-            'xl_preset_color.inc': xl_include(m['preset_lit'], selected, dimmed)})
+            'xl_preset_color.inc': xl_include(m['preset_lit'], selected, dimmed, m['preset_key_found'], m['preset_setting'])})
         p.own_call(XL['ring'][0], XL['ring'][1], 'the XL Preset ring colour', xl['preset_ring_xl'])
         for site in XL['icons']:
             p.own_call(site, 0x28e2ade0, 'the XL selected preset tile', xl['preset_icon_xl'])
@@ -116,8 +122,10 @@ def apply(p):
         p.put(0x28dcb7b2, bytes.fromhex('00bf00bf'), 'the XL dim tile branch')
         p.expect(*XL['tile_build'], 'the XL Play tile build')
         p.expect(*XL['bank_places'], "the XL Play tiles' places in the bank")
+        for site in XL['select']:
+            p.expect(*site, 'the XL preset select')
         p.chain_ptr(*XL['paint_pointer'], after=xl['preset_paint_xl'])
-        p.preset_key(PRESET_KEY, m['preset_key_write'], m['preset_key_found'])
+        p.preset_key(PRESET_KEY, m['preset_key_write'], xl['preset_key_found_xl'])
         return
     if p.u32(PRESET_RED_LIT) != PRESET_RED or p.u32(PRESET_RED) != LEDS[0]:
         raise SystemExit('patch-menu: the Preset case of the LED refresh does not load the stock red')

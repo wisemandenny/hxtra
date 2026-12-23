@@ -11,8 +11,8 @@
 .global preset_ring_xl
 preset_ring_xl:
     push {r0, r1, r4, lr}
-    ldr r3, =PRESET_LIT
-    blx r3
+    ldrb r0, [sp, #18]              @ the caller's footswitch preset, the current one
+    bl xl_lit
     adr r1, ring_colors
     ldr r1, [r1, r0, lsl #2]
     str r1, [sp, #4]
@@ -24,8 +24,8 @@ preset_ring_xl:
 .global preset_icon_xl
 preset_icon_xl:
     push {r0, r1, r4, lr}
-    ldr r3, =PRESET_LIT
-    blx r3
+    mov r0, r7                      @ the tile build's preset, the current one
+    bl xl_lit
     adr r1, selected_icons
     ldr r2, [sp, #4]
     movw r3, #0x221
@@ -150,6 +150,35 @@ invalid_slot:
     bx lr
 
 .thumb_func
+.global preset_key_found_xl
+preset_key_found_xl:                @ the finder: at START also the preset This Preset is about to belong to, the select's slot
+    cmn r0, #1
+    bne 1f
+    ldr r3, =PENDING_SLOT
+    ldr r3, [r3]
+    adr.w r12, painted_color
+    strb.w r3, [r12, #1]            @ this_owner
+1:  ldr r3, =PRESET_FOUND
+    bx r3
+
+xl_lit:                             @ (r0 preset) -> r0 its lit colour: This Preset's only for the preset whose load set it
+    push {r4, lr}
+    adr r1, painted_color
+    ldrb r1, [r1, #1]               @ this_owner
+    cmp r0, r1
+    bne 1f
+    ldr r3, =PRESET_LIT
+    blx r3
+    pop {r4, pc}
+1:  bl .Lfile_color                 @ the old preset during a load, before the stock select makes the new one current
+    cbz r0, 2f
+    subs r0, #1
+    pop {r4, pc}
+2:  ldr r3, =PRESET_GLOBAL
+    blx r3
+    pop {r4, pc}
+
+.thumb_func
 .global preset_paint_xl
 preset_paint_xl:                    @ after the Play paint, r1 the view: a colour no tile build has drawn yet goes on the current preset's tile
     push {r4-r8, lr}
@@ -164,14 +193,18 @@ preset_paint_xl:                    @ after the Play paint, r1 the view: a colou
     ldrb r0, [r1]
     cmp r0, r8
     beq paint_done
+    call_stock 0x28df62a9
+    mov r6, r0
+    adr r1, painted_color
+    ldrb r1, [r1, #1]               @ this_owner
+    cmp r0, r1
+    bne paint_done                  @ This Preset is a loading preset's while the stock select still calls the old one current
     call_stock 0x28d98cb5
     ldrb r0, [r0, #0x41]
     cmp r0, #0
     bne paint_done                  @ a bank pending: the build when it lands draws the colour, so try again then
     adr r1, painted_color
     strb r8, [r1]
-    call_stock 0x28df62a9
-    mov r6, r0
     call_stock 0x28d98c0d
     add r5, r0, #4
     ldr r2, =0x28e411ec             @ each tile's place in the bank, 0xff for none
@@ -242,4 +275,6 @@ selected_icons:
 dim_icons:
     XL_DIM_IDS
 painted_color:
+    .byte 0xff
+this_owner:                         @ the slot whose load set This Preset; none yet
     .byte 0xff

@@ -37,6 +37,7 @@ DIMS = (0x02000c, 0x000410, 0x000608, 0x000c08, 0x000901, 0x060d00, 0x0d0400, 0x
 ICONS = (0x78, 0x1ca, 0x90, 0x83, 0x1b6, 0x21e, 0x234, 0x110, 0x127, 0x115)
 DIM_ICONS = (0x9c, 0x1e0, 0x214, 0xb7, 0x1fb, 0x8, 0x184, 0xc0, 0x117, 0x76)
 NAMES = b'\x0c\x92\xa3abc\xc0'           # a stock file's section 10 ends with key 12's names
+XL_FOUND, XL_GLOBAL = 0x28e50101, 0x28e50201     # stand-ins for preset_color.s's finder and Preset LED Color
 _code = {}
 
 
@@ -352,8 +353,10 @@ def test_xl_preset_color_sites_and_tiles_match_the_3_80_stock_image(m4emu):
     assert image_store.image_at(new_e7, new_e8, dimmed[-1]).height == image_store.image_at(e7, e8, 0x152).height
     _, main_symbols = m4emu.assemble(pc.MODULE, MODS, IDS)
     _, xl_symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
-        'xl_preset_color.inc': pc.xl_include(MOD + main_symbols['preset_lit'], selected, dimmed)})
-    assert {'preset_ring_xl', 'preset_icon_xl', 'preset_ring_dim_xl', 'preset_icon_dim_xl', 'preset_paint_xl'} <= set(xl_symbols)
+        'xl_preset_color.inc': pc.xl_include(MOD + main_symbols['preset_lit'], selected, dimmed,
+                                              MOD + main_symbols['preset_key_found'], MOD + main_symbols['preset_setting'])})
+    assert {'preset_ring_xl', 'preset_icon_xl', 'preset_ring_dim_xl', 'preset_icon_dim_xl', 'preset_paint_xl',
+            'preset_key_found_xl'} <= set(xl_symbols)
 
 
 @pytest.mark.firmware
@@ -388,6 +391,22 @@ def test_xl_preset_color_registers_through_the_feature_build_gate():
     assert {0, 7, 8} <= set(output)
 
 
+def xl_ring_trampoline(machine, symbols, preset):
+    """The XL LED refresh's call of preset_ring_xl (k, colour), its footswitch's preset at [sp, #2] as the refresh keeps it."""
+    trampoline = 0x28e5fe00
+    asm = pm.Asm(trampoline)
+    asm.h(0xb580)                   # push {r7, lr}
+    asm.h(0xb082)                   # sub sp, #8
+    asm.h(0x466b)                   # mov r3, sp
+    asm.h(0x2200 | preset)          # movs r2, #preset
+    asm.h(0x709a)                   # strb r2, [r3, #2]
+    asm.bl(MOD + symbols['preset_ring_xl'])
+    asm.h(0xb002)                   # add sp, #8
+    asm.h(0xbd80)                   # pop {r7, pc}
+    machine.load(trampoline, asm.bytes())
+    return trampoline
+
+
 @pytest.mark.firmware
 def test_xl_current_preset_color_selects_ring_and_play_tile_palette(m4emu):
     path = os.environ.get('HX_STOMP_XL_HXF')
@@ -397,20 +416,22 @@ def test_xl_current_preset_color_selects_ring_and_play_tile_palette(m4emu):
     e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
     _, _, selected, dimmed = pc.xl_tile_records(e7, e8)
     code, symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
-        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed)})
+        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed, XL_FOUND, XL_GLOBAL)})
     machine = m4emu.M4(code, MOD)
     colour = [0]
     rings, images = [], []
     machine.stub(0x28e50000, lambda m: m.reg('r0', colour[0]))
     machine.stub(0x28dbb308, lambda m: rings.append((m.reg('r0'), m.reg('r1'))))
     machine.stub(0x28e2ade0, lambda m: images.append((m.reg('r0'), m.reg('r1'))))
+    machine.u8(MOD + symbols['this_owner'], 22)      # This Preset is the current preset's, as its load left it
+    ring = xl_ring_trampoline(machine, symbols, 22)
     widget = 0x28120000
     for index, led in enumerate(LEDS):
         colour[0] = index
-        machine.call(MOD + symbols['preset_ring_xl'], 3, LEDS[0])
+        machine.call(ring, 3, LEDS[0])
         assert rings[-1] == (3, led)
         for style, source in enumerate(pc.XL_SELECTED_TILES):
-            machine.call(MOD + symbols['preset_icon_xl'], widget, source)
+            machine.call(MOD + symbols['preset_icon_xl'], widget, source, regs={'r7': 22})
             assert images[-1] == (widget, selected[style * 10 + index])
 
 
@@ -423,7 +444,7 @@ def test_xl_other_preset_color_selects_dim_play_tile_palette(m4emu):
     e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
     _, _, selected, dimmed = pc.xl_tile_records(e7, e8)
     code, symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
-        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed)})
+        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed, XL_FOUND, XL_GLOBAL)})
     machine = m4emu.M4(code, MOD)
     color = [1]
     images = []
@@ -456,7 +477,7 @@ def test_xl_other_preset_color_dims_its_footswitch_ring(m4emu):
     e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
     _, _, selected, dimmed = pc.xl_tile_records(e7, e8)
     code, symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
-        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed)})
+        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed, XL_FOUND, XL_GLOBAL)})
     machine = m4emu.M4(code, MOD)
     color = [1]
     calls = []
@@ -605,10 +626,11 @@ class XlPlay:
 
     def __init__(self, m4emu):
         code, symbols = m4emu.assemble(pc.XL_MODULE, MODS, IDS, inc={
-            'xl_preset_color.inc': pc.xl_include(0x28e50001, XL_SELECTED, XL_DIMMED)})
+            'xl_preset_color.inc': pc.xl_include(0x28e50001, XL_SELECTED, XL_DIMMED, XL_FOUND, XL_GLOBAL)})
         self.m = m = m4emu.M4(code, MOD)
         self.paint_fn = MOD + symbols['preset_paint_xl']
-        self.colour, self.current, self.pending = TEAL, 125, 0
+        self.colour, self.current, self.pending, self.loading = TEAL, 125, 0, None
+        self.owner = MOD + symbols['this_owner']
         m.stub(0x28e50000, lambda m: m.reg('r0', self.colour))
         m.stub(0x28d98cb4, lambda m: (m.u8(XL_FS_OBJ + 0x41, self.pending), m.reg('r0', XL_FS_OBJ)))
         m.stub(0x28df62a8, lambda m: m.reg('r0', self.current))
@@ -630,6 +652,7 @@ class XlPlay:
     def paint(self):
         """One paint -> the calls that draw: ('image', tile, id), ('build', tile, preset), ('ring', switch, colour), lock, unlock."""
         self.m.log.clear()
+        self.m.u8(self.owner, self.current if self.loading is None else self.loading)
         self.m.call(self.paint_fn, 0, XL_VIEW)
         tile = lambda widget: (widget - XL_VIEW - 0x60) // 0x24
         named = {XL_SET_IMAGE: lambda r: ('image', tile(r[0]), r[1]), XL_BUILD: lambda r: ('build', r[1], r[2]),
@@ -703,3 +726,110 @@ def test_xl_preset_paint_skips_hidden_tiles_and_other_modes(m4emu):
     play.m.u8(XL_VIEW + 3, 0)
     play.m.write(XL_FS_TABLE + 4, bytes(12))
     assert play.paint() == []
+
+
+def test_xl_preset_paint_waits_while_this_preset_is_a_loading_presets(m4emu):
+    """#403: the stock select sets This Preset as its load starts and makes the new preset current only after the load, so a paint
+    in between sees the old preset current with the new preset's colour. It draws nothing until the new preset is current."""
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    play.paint()
+    play.colour, play.loading = RED, 126     # Teal 125 -> 126 with no This Preset: Preset LED Color's red, 125 still current
+    for _ in range(3):
+        assert play.paint() == []
+    play.current, play.loading = 126, None   # the select's commit, then its layout
+    play.tile(P_TILE, XL_DIMMED[TEAL])
+    play.tile(Q_TILE, XL_SELECTED[RED])
+    play.leds(Q_TILE)
+    assert play.paint() == [('ring', Q_TILE, LEDS[RED])]
+    assert play.paint() == []
+
+
+def test_xl_preset_paint_after_a_load_still_recolours_on_a_setting_change(m4emu):
+    """The owner check leaves the Global Settings case alone: This Preset changed on the preset its own load set it for."""
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    play.paint()
+    play.colour = BLUE
+    assert drawn(play.paint()) == [('build', P_TILE, 125)]
+
+
+class XlKeys:
+    """preset_key_found_xl, the XL's finder for key 0x65, and preset_ring_xl / preset_icon_xl through xl_lit, with preset_color.s's
+    finder and Preset LED Color stubbed, the stock select's pending slot in memory and another preset's file served by self.file."""
+
+    def __init__(self, m4emu):
+        code, symbols = m4emu.assemble(pc.XL_MODULE, MODS, IDS, inc={
+            'xl_preset_color.inc': pc.xl_include(0x28e50001, XL_SELECTED, XL_DIMMED, XL_FOUND, XL_GLOBAL)})
+        self.m = m = m4emu.M4(code, MOD)
+        self.symbols, self.this, self.preset_led, self.file, self.found = symbols, TEAL, BLUE, None, []
+        m.stub(0x28e50000, lambda m: m.reg('r0', self.this))
+        m.stub(XL_GLOBAL & ~1, lambda m: m.reg('r0', self.preset_led))
+        m.stub(XL_FOUND & ~1, lambda m: self.found.append((m.reg('r0'), m.reg('r1'), m.reg('r2'))))
+        m.stub(0x28df6288, lambda m: m.write(m.reg('r0'), bytes(8)))
+        m.stub(0x28df6670, lambda m: m.write(m.reg('r1'), bytes(40)))
+        m.stub(0x28df57ec, lambda m: m.reg('r0', 0))
+        m.stub(0x28df60a4, lambda m: m.reg('r0', 0))
+        m.stub(0x28dad344, lambda m: m.reg('r0', 70))
+        m.stub(0x28dad230, lambda m: m.reg('r0', 1))
+        m.stub(0x28dad1c0, lambda m: (m.write(m.reg('r1'), self.file or bytes(8)), m.reg('r0', 8)))
+        m.stub(0x28df5e18)
+        m.stub(XL_RING)
+        m.stub(XL_SET_IMAGE)
+
+    def owner(self):
+        return self.m.read(MOD + self.symbols['this_owner'], 1)[0]
+
+    def start(self, pending):
+        self.m.u32(pc.XL['pending_slot'], pending)
+        self.m.call(MOD + self.symbols['preset_key_found_xl'], START, 0, 0)
+
+    def ring(self, preset):
+        trampoline = xl_ring_trampoline(self.m, self.symbols, preset)
+        self.m.log.clear()
+        self.m.call(trampoline, 2, LEDS[0])
+        return [regs[1] for fn, regs in self.m.log if fn == XL_RING]
+
+    def icon(self, preset):
+        self.m.log.clear()
+        self.m.call(MOD + self.symbols['preset_icon_xl'], XL_VIEW, 0x196, regs={'r7': preset})
+        return [regs[1] for fn, regs in self.m.log if fn == XL_SET_IMAGE]
+
+
+def test_xl_finder_notes_the_loading_slot_at_start_and_passes_every_call_on(m4emu):
+    keys = XlKeys(m4emu)
+    assert keys.owner() == 0xff
+    keys.start(117)
+    assert keys.owner() == 117 and keys.found == [(START, 0, 0)]
+    keys.m.call(MOD + keys.symbols['preset_key_found_xl'], 0x65, 0x28710000, 5)
+    assert keys.owner() == 117 and keys.found[-1] == (0x65, 0x28710000, 5)
+
+
+def test_xl_ring_and_tile_of_the_preset_being_left_keep_its_own_colour(m4emu):
+    """#403: while 117 loads, 119 (This Preset Teal in its file) is still current: its ring and tile stay Teal, not Preset LED
+    Color's, which This Preset (None from the load's START) now gives; once 117 is current it gets This Preset's."""
+    keys = XlKeys(m4emu)
+    keys.this, keys.preset_led, keys.file = RED, RED, key(TEAL + 1)
+    keys.start(117)
+    assert keys.ring(119) == [LEDS[TEAL]]
+    assert keys.icon(119) == [XL_SELECTED[TEAL]]
+    assert keys.ring(117) == [LEDS[RED]]
+    assert keys.icon(117) == [XL_SELECTED[RED]]
+
+
+def test_xl_preset_being_left_without_a_colour_of_its_own_keeps_preset_led_color(m4emu):
+    keys = XlKeys(m4emu)
+    keys.this, keys.preset_led, keys.file = TEAL, BLUE, None
+    keys.start(118)
+    assert keys.ring(117) == [LEDS[BLUE]] and keys.icon(117) == [XL_SELECTED[BLUE]]
+    assert keys.ring(118) == [LEDS[TEAL]]
+
+
+def test_xl_preset_color_puts_the_xl_finder_on_key_0x65_and_checks_the_select():
+    """The HX Stomp XL registers preset_key_found_xl (the HX Stomp keeps preset_color.s's finder); the select's stores are pinned."""
+    assert pc.XL['pending_slot'] == 0x2822c8a0 + 0x5000 + 0x410
+    stores = dict(pc.XL['select'])
+    assert stores[0x28df8442] == bytes.fromhex('c6f81074') and stores[0x28df84a2] == bytes.fromhex('c6f81874')
+    text = pc.xl_include(0x28e50001, (1,), (2,), 0x28e50100, 0x28e50200)
+    assert '.equ PRESET_FOUND, 0x28e50101' in text and '.equ PRESET_GLOBAL, 0x28e50201' in text
+    assert '.equ PENDING_SLOT, 0x28231cb0' in text
