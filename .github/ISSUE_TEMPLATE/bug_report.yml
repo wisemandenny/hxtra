@@ -89,6 +89,7 @@ body:
         - Lit snapshot switches
         - Long press and virtual footswitches
         - Footswitch view
+        - FS mode cycle
         - Looper
         - More blocks
         - Tap LED color
