@@ -23,9 +23,11 @@ Protocol (as seen from the host and checked on the unit):
           10 * path + slot + 1 on the Stomp)
      0x51 UI events <8 bytes each> (HXtra builds with HX_USB_INPUT=1: tools/hx_input.py)
      0x65 snapshot banks (HXtra builds with HX_MORE_SNAPSHOTS=1): params nil -> {0: bank B exists,
-          1: live bank 0/1, 2: current snapshot 0..5, 3: [6 names, "" unnamed]}; {0x5c: n 0..5}
-          selects n as MIDI CC 69 n does; {0x5c: n, 0x6d: name} renames it (10 characters kept,
-          "" back to the default) (docs/research/features/more-snapshots.md)
+          1: live bank 0/1, 2: current snapshot 0..5, 3: [6 names, "" unnamed], 4: [6 colours, 0 the
+          default]}; {0x5c: n 0..5} selects n as MIDI CC 69 n does; {0x5c: n, 0x6d: name} renames it
+          (10 characters kept, "" back to the default); {0x5c: n, 0x5d: colour 0..11} sets its
+          colour; name and colour may go together (docs/research/features/more-snapshots.md). A build
+          whose key 4 is not a list with a colour for each name ignores 0x5d and selects n: read first.
   Librarian (service 2): 0x01 preset list {0x6b: setlist}.
   Nothing here saves to the unit's storage (HX Edit's "save" is a separate command that
   this tool does not send).
@@ -47,6 +49,7 @@ Examples:
   hx_ctl.py snap-bank                   # the snapshot banks and the six names (HX_MORE_SNAPSHOTS builds)
   hx_ctl.py snap-select 3               # snapshot 4 (0-based 3), making bank B if the preset has none
   hx_ctl.py snap-rename 3 Solo          # rename snapshot 4
+  hx_ctl.py snap-colour 3 2             # snapshot 4 in colour 2
   hx_ctl.py get-preset -o cur.json
   hx_ctl.py set-model --slot 0 --model-id 572 --clear-after
   hx_ctl.py load-preset cur.json
@@ -80,6 +83,7 @@ CMD_LOAD_PRESET, CMD_SET_EDITBUF, CMD_GET_EDITBUF, CMD_GET_CURRENT = 0x14, 0x15,
 CMD_MOVE_BLOCK = 0x2B
 CMD_SNAP_BANKS = 0x65                  # HXtra builds with HX_MORE_SNAPSHOTS=1 (src/m4/more_snapshots.s)
 K_SNAPSHOT = 0x5C
+K_COLOUR = 0x5D                        # with K_SNAPSHOT in CMD_SNAP_BANKS: its colour
 CMD_INPUT = 0x51                       # HXtra builds with HX_USB_INPUT=1: UI events (tools/usb_commands.py, tools/hx_input.py)
 K_MOVE_FROM, K_MOVE_TO = 0x4B, 0x4C
 CMD_LIB_PRESET_LIST = 0x01
@@ -671,10 +675,12 @@ class HxCtl:
 
     @staticmethod
     def _banks(r):
-        return dict(has_bank_b=bool(r[0]), live_bank=r[1], current=r[2], names=[clean_name(n) for n in r[3]])
+        return dict(has_bank_b=bool(r[0]), live_bank=r[1], current=r[2], names=[clean_name(n) for n in r[3]],
+                    colours=list(r[4]) if isinstance(r.get(4), (list, tuple)) and len(r[4]) == len(r[3]) else None)
 
     def snap_banks(self):
-        """HX_MORE_SNAPSHOTS builds: {has_bank_b, live_bank 0 A / 1 B, current 0..5, names: 6, '' unnamed}."""
+        """HX_MORE_SNAPSHOTS builds: {has_bank_b, live_bank 0 A / 1 B, current 0..5, names: 6, '' unnamed,
+        colours: one for each name, 0 the default (None from a build that gives no such list)}."""
         return self._banks(self.ed.request(CMD_SNAP_BANKS, None))
 
     def snap_select(self, n):
@@ -684,6 +690,13 @@ class HxCtl:
     def snap_rename(self, n, name):
         """HX_MORE_SNAPSHOTS builds: rename snapshot 0..5 (10 characters kept; '' back to the default)."""
         return self._banks(self.ed.request(CMD_SNAP_BANKS, {K_SNAPSHOT: n, K_NAME: name[:10]}))
+
+    def snap_colour(self, n, colour):
+        """HX_MORE_SNAPSHOTS builds: set a snapshot's colour, 0..11 (0 the default), by its place in the names. Reads
+        first: a build that gives no colour for each name would ignore the key and select the snapshot."""
+        if self.snap_banks()['colours'] is None:
+            raise HxError('this build has no snapshot colours over USB')
+        return self._banks(self.ed.request(CMD_SNAP_BANKS, {K_SNAPSHOT: n, K_COLOUR: colour}))
 
     # -- librarian
     def preset_list(self, setlist=None):
@@ -783,6 +796,9 @@ def main(argv=None):
     sp = sub.add_parser('snap-rename', help='HX_MORE_SNAPSHOTS builds: rename snapshot N (0-based, 0..5; "" for the default)')
     sp.add_argument('n', type=int)
     sp.add_argument('name')
+    sp = sub.add_parser('snap-colour', help='HX_MORE_SNAPSHOTS builds: set the colour (0..11, 0 the default) of snapshot N (0-based, 0..5)')
+    sp.add_argument('n', type=int)
+    sp.add_argument('colour', type=int)
     sp = sub.add_parser('get-preset', help='dump the edit buffer as JSON (and optionally the raw blob)')
     sp.add_argument('-o', '--output', help='JSON file (default stdout)')
     sp.add_argument('--bin', help='also write the raw l6-helix blob here')
@@ -874,17 +890,20 @@ def main(argv=None):
             else:
                 for i, name in preset_names(r):
                     print('%3d  %s' % (i, name))
-        elif args.cmd in ('snap-bank', 'snap-select', 'snap-rename'):
+        elif args.cmd in ('snap-bank', 'snap-select', 'snap-rename', 'snap-colour'):
             if args.cmd == 'snap-select':
                 b = hx.snap_select(args.n)
             elif args.cmd == 'snap-rename':
                 b = hx.snap_rename(args.n, args.name)
+            elif args.cmd == 'snap-colour':
+                b = hx.snap_colour(args.n, args.colour)
             else:
                 b = hx.snap_banks()
             print('bank B: %s, live bank: %s, current: snapshot %d' % ('yes' if b['has_bank_b'] else 'no',
                                                                     'AB'[b['live_bank']], b['current'] + 1))
             for i, name in enumerate(b['names']):
-                print('%s %d  %s' % ('*' if i == b['current'] else ' ', i + 1, name))
+                colour = '' if b['colours'] is None else 'colour %2d  ' % b['colours'][i]
+                print('%s %d  %s%s' % ('*' if i == b['current'] else ' ', i + 1, colour, name))
         elif args.cmd == 'get-preset':
             c = hx.current()
             blob = hx.get_preset_blob()
