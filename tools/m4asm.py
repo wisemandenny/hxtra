@@ -53,13 +53,20 @@ def key(src, include=()):
     return h.hexdigest()
 
 
+_LOADED = {}                        # cache path -> (its stat, its modules): a build looks up every module in the same file
+
+
 def cached(path, src, include):
-    with open(path) as f:
-        hit = json.load(f)['modules'].get(key(src, include))
+    st = os.stat(path)
+    seen = _LOADED.get(path)
+    if seen is None or seen[0] != (st.st_ino, st.st_mtime_ns, st.st_size):
+        with open(path) as f:
+            seen = _LOADED[path] = (st.st_ino, st.st_mtime_ns, st.st_size), json.load(f)['modules']
+    hit = seen[1].get(key(src, include))
     if hit is None:
         raise SystemExit(f'm4asm: {path} has no code for {os.path.basename(src)} with these features: it is another '
                          "release's, or these sources changed since it was made")
-    return bytes.fromhex(hit['code']), hit['symbols']
+    return bytes.fromhex(hit['code']), dict(hit['symbols'])
 
 
 def mark_adr(text, src):
@@ -108,7 +115,9 @@ def adr_target(code, at):
 
 def check_adr(code, symbols, adrs, src):
     for n, label, addend, no in adrs:
-        at, want = symbols[f'{MARK}{n}'], symbols.get(label)
+        at, want = symbols.get(f'{MARK}{n}'), symbols.get(label)
+        if at is None:                          # the adr is in a conditional block that was not assembled
+            continue
         if want is None:
             continue                                # an .equ or another section: clang refuses or relocates those itself
         got = adr_target(code, at)

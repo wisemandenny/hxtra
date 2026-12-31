@@ -1,4 +1,4 @@
-@ breathing_line.s - the Home screen's divider (the line between the signal flow and the knobs) animated: Type's pattern in
+@ breathing_line.s - the Home/Play or Edit divider (the line between the signal flow and the knobs) animated: Type's pattern in
 @ Color's colours at Speed. After each Home paint the line is filled straight into the framebuffer in 4 px strips over the
 @ stock segments, each strip as tall as the stock segment under it (the selected one is 2 px) and skipped where that one is hidden;
 @ the LED task's 1 ms tick asks for a repaint every FRAME_MS while it runs. tools/features/breathing_line.py chains the handlers.
@@ -6,12 +6,13 @@
 .thumb
 .include "hxtra.inc"
 .include "gr.inc"                   @ GR_SHOWN: the gain-reduction meter's shown word, or 0 in a build without it
-.equ SEGMENTS, 0x2812a594           @ the stock divider: four 80 px rectangle widgets, 0x1c apart
+.include "breathing.inc"
 .equ STRIP, 4                       @ px
 .equ STRIPS, 80
 .equ STRIPS_A_SEGMENT, 20
 .equ FRAME_MS, 25
 .equ HOME_GONE_MS, 1000             @ no Home paint for this long: another view is up, so no more repaint requests
+.equ FLIP_WAIT_MS, 50               @ XL: two LCD frames if the panel runs at 40 Hz or faster (unknown); past it the paint goes ahead as stock
 .equ START_MS, 2000                 @ after the first Home paint: a second after bpm.s shows, as both at once glitch at boot
 .equ CENTRE, 632                    @ the line's middle, strip 39.5, in 1/16 strips as every distance below
 .equ EYE_CORE, 4 * 16               @ Cylon's eye: full on this far either side of its centre
@@ -23,7 +24,7 @@
 .equ RAINBOW, 10                    @ the Color without a row in bl_schemes
 .equ TEMPO, 10                      @ the Speed without a row in bl_rates
 
-bl_tick:                            @ after the LED task's 1 ms sleep: a repaint every FRAME_MS while the line runs and the Home view is up
+bl_tick:                            @ after the LED task's 1 ms sleep: a repaint every FRAME_MS while the line runs and its view is up
     adr.w r0, bl_data
     ldr r1, [r0, #24]
     cbz r1, bl_ticked
@@ -51,20 +52,77 @@ bl_started:
     movs r1, #0
     str r1, [r0, #8]
 bl_redraw:
+.if LINE_XL
+    adr.w r2, bl_data
+    ldr r2, [r2, #28]
+    cbnz r2, bl_redraw_edit
+    movs r0, #1
+    movs r1, #1
+    b bl_request_redraw
+bl_redraw_edit:
+    movs r0, #1
+    movs r1, #0
+bl_request_redraw:
+    ldr r3, =LINE_REDRAW
+    bx r3
+.else
+    adr.w r2, bl_data
+    ldr r2, [r2, #28]
+    cbnz r2, bl_redraw_stomp_edit
     movs r0, #0
     movs r1, #1
-    ldr r3, =0x28db8509             @ the redraw request the layout code ends with: (0, 1)
+    b bl_request_redraw_stomp
+bl_redraw_stomp_edit:
+    movs r0, #1
+    movs r1, #1
+bl_request_redraw_stomp:
+    ldr r3, =LINE_REDRAW
     bx r3
+.endif
 bl_frame:
     str r1, [r0, #8]
 bl_ticked:
     bx lr
 
-bl_paint:                           @ after the Home paint (framebuffer): the strips
+bl_paint:                           @ default entry retained for the emulator: Home on Stomp, Edit on XL
+.if LINE_XL
+    movs r2, #1
+    b bl_paint_view
+bl_paint_play:
+    movs r2, #0
+    b bl_paint_view
+bl_paint_edit:
+    movs r2, #1
+bl_paint_view:                      @ r2: Play/Home (0) or Edit (1)
+.else
+bl_paint_play:
+    movs r2, #0
+    b bl_paint_view
+bl_paint_edit:
+    movs r2, #1
+bl_paint_view:
+.endif
     push {r4-r11, lr}
     sub sp, #20                     @ the fill's stack arguments: 0 height, 4 colour, 8 anchor
+    str r2, [sp, #16]
     mov r4, r0
     adr.w r9, bl_data
+    ldr r0, [r9, #28]
+    ldr r1, [sp, #16]
+    cmp r0, r1
+    beq bl_same_paint_view
+    bl bl_forget_thick           @ a new framebuffer view cannot use pixels saved by the previous one
+    ldr r0, [sp, #16]
+    str r0, [r9, #28]
+bl_same_paint_view:
+    ldr r0, [r9, #4]
+    movw r1, #HOME_GONE_MS
+    cmp r0, r1
+    blo bl_home_stayed
+    adr.w r1, bl_thick_saved        @ another view has painted the screen since: the saved pixels are stale
+    movs r0, #0
+    str r0, [r1]
+bl_home_stayed:
     movs r0, #0
     str r0, [r9, #4]
     ldr r0, [r9, #24]
@@ -77,24 +135,83 @@ bl_booting:
     movs r2, #SETTING_BREATHING_LINE_MOTION_DEFAULT
     bl hxtra_setting_get
     movs r6, r0
+    movs r0, #SETTING_BREATHING_LINE_VIEWS
+    movs r1, #SETTING_BREATHING_LINE_VIEWS_MAX
+    movs r2, #SETTING_BREATHING_LINE_VIEWS_DEFAULT
+    bl hxtra_setting_get
+    ldr r1, [sp, #16]
+    cbnz r1, bl_check_edit_view
+.if LINE_XL
+    cmp r0, #2
+.else
+    cmp r0, #1
+.endif
+    beq bl_view_disabled
+    b bl_view_selected
+bl_check_edit_view:
+.if LINE_XL
+    cmp r0, #1
+    beq bl_view_disabled
+.else
+    cmp r0, #1
+    beq bl_view_selected
+    cmp r0, #2
+    bne bl_view_disabled
+.endif
+bl_view_selected:
     ldr r1, [r9, #24]
     movw r2, #START_MS
     cmp r1, r2
     it ls
     movls r6, #0                    @ too soon after boot: the line holds still, as at Type Off
+    b bl_view_checked
+bl_view_disabled:
+    movs r6, #0
+bl_view_checked:
 .if GR_SHOWN
-    ldr r1, =GR_SHOWN               @ a compressor's meter shows: the line holds still, as at Type Off
+.if GR_EDIT_DRAWN
+    ldr r1, [sp, #16]
+    cbz r1, bl_check_home_gr
+    ldr r1, =GR_EDIT_DRAWN
     ldr r1, [r1]
     cmp r1, #0
-    it ne
-    movne r6, #0
+    beq bl_gr_ready
+    b bl_check_gr_position
+bl_check_home_gr:
+.endif
+    ldr r1, =GR_SHOWN
+    ldr r1, [r1]
+    cmp r1, #0
+    beq bl_gr_ready
+.if GR_LAYOUT
+    ldr r1, =GR_LAYOUT
+    ldr r1, [r1]
+.if GR_EDIT_DRAWN
+bl_check_gr_position:
+.endif
+    tst r1, #0x10                   @ Show dB or Number: their number sits on the middle line at every Position
+    bne bl_gr_yield
+    ubfx r1, r1, #8, #8
+    cmp r1, #0
+    bne bl_gr_ready
+.endif
+bl_gr_yield:
+    movs r6, #0
+bl_gr_ready:
 .endif
     cmp r6, #0
     bne bl_animate
     ldr r5, [r9]
     cmp r5, #1
     bne bl_stopped
+    mov r2, r4
+.if LINE_XL
+    ldr r0, =LINE_EDIT_SEGMENTS
+    movs r1, #2
     bl bl_restore
+.else
+    bl bl_restore
+.endif
     movs r6, #2                     @ the stock segments are dirty: one more paint draws them
 bl_stopped:
     cmp r5, #0
@@ -104,6 +221,11 @@ bl_stopped:
 bl_animate:
     movs r0, #1
     str r0, [r9]
+    movs r0, #SETTING_BREATHING_LINE_THICKNESS
+    movs r1, #SETTING_BREATHING_LINE_THICKNESS_MAX
+    movs r2, #SETTING_BREATHING_LINE_THICKNESS_DEFAULT
+    bl hxtra_setting_get
+    str r0, [sp, #12]
     movs r0, #SETTING_BREATHING_LINE_COLOR
     movs r1, #SETTING_BREATHING_LINE_COLOR_MAX
     movs r2, #SETTING_BREATHING_LINE_COLOR_DEFAULT
@@ -125,7 +247,7 @@ bl_speed:
     ldr.w r0, [r1, r0, lsl #2]
 bl_rated:
     mov r10, r0
-    ldr r3, =0x28da6459             @ the µs clock
+    ldr r3, =LINE_CLOCK              @ the µs clock
     blx r3
     ldr r1, [r9, #12]
     str r0, [r9, #12]
@@ -140,18 +262,86 @@ bl_rated:
     str r3, [r9, #20]
 bl_same_cycle:
     lsr.w r8, r2, #16
-    ldr r3, =0x28e24971             @ the widget lock, as the stock paint takes it
+    ldr r3, =LINE_LOCK              @ the widget lock, as the stock paint takes it
     blx r3
+    mov r0, r4
+    bl bl_clear_thick
+.if LINE_XL
+    ldr r0, [sp, #16]
+    cbnz r0, bl_xl_edit_divider
+    ldr r0, =LINE_PANEL
+    ldrb r0, [r0]
+    cbz r0, bl_xl_play_open
+    b.w bl_render_done              @ a panel such as the Menu or the Command Center is up over Play
+bl_xl_play_open:
+    ldr.w r11, =LINE_PLAY_SEGMENTS
+    bl bl_valid_geometry            @ Play never shows the divider itself: a closed panel's hide-all leaves it hidden
+    cbnz r0, bl_xl_play_base_valid
+    b.w bl_render_done
+bl_xl_play_base_valid:
+    ldr.w r11, =LINE_SELECTED
+    bl bl_valid_overlay_geometry
+    cbnz r0, bl_xl_play_overlay
+    movs r10, #0
+    b bl_xl_play_ready
+bl_xl_play_overlay:
+    mov r10, r11
+bl_xl_play_ready:
     movs r5, #0
+    b bl_strip
+bl_xl_edit_divider:
+    ldr.w r11, =LINE_SELECTED
+    bl bl_valid_divider
+    cbnz r0, bl_xl_edit_found
+    ldr.w r11, =LINE_EDIT_SEGMENTS
+    bl bl_valid_divider
+    cbnz r0, bl_xl_edit_found
+    b.w bl_render_done
+bl_xl_edit_found:
+    movs r5, #0
+    b bl_strip
+.else
+    movs r5, #0
+.endif
 bl_strip:
+.if LINE_XL
+    ldr r0, [sp, #16]
+    cbnz r0, bl_xl_widget_ready
+    ldr.w r11, =LINE_PLAY_SEGMENTS
+    cmp r10, #0
+    beq bl_xl_widget_ready
+    lsls r0, r5, #2
+    ldr r1, [r10, #4]
+    cmp r0, r1
+    blo bl_xl_widget_ready
+    ldr r1, [r10, #4]
+    ldr r2, [r10, #0xc]
+    adds r1, r1, r2
+    cmp r0, r1
+    bhs bl_xl_widget_ready
+    mov r11, r10
+bl_xl_widget_ready:
+    ldr r0, [sp, #16]
+    cbz r0, bl_strip_shown
+.else
+    ldr r0, [sp, #16]
+    cbnz r0, bl_stomp_edit_widget
     movs r0, #STRIPS_A_SEGMENT
     udiv r0, r5, r0
     movs r1, #0x1c
-    ldr.w r11, =SEGMENTS
+    ldr.w r11, =LINE_PLAY_SEGMENTS
     mla r11, r0, r1, r11
+    b bl_segment_ready
+bl_stomp_edit_widget:
+    adr.w r11, bl_stomp_edit_segment
+.endif
+bl_segment_ready:
     ldrb.w r0, [r11, #0x15]         @ visible
     cmp r0, #0
     beq bl_next
+.if LINE_XL
+bl_strip_shown:
+.endif
     mov r0, r6
     mov r1, r5
     mov r2, r8
@@ -163,12 +353,59 @@ bl_strip:
     bl bl_colour
     str r0, [sp, #4]
     ldr.w r0, [r11, #0x10]          @ height
+    ldr r1, [sp, #12]
+    adds r0, r0, r1
     str r0, [sp]
+.if LINE_XL
+    cbz r1, bl_draw_strip
+    mov r3, r0
+    mov r1, r5
+    ldr.w r2, [r11, #8]
+.if LINE_XL
+    ldr r0, [sp, #16]
+    cbnz r0, bl_thick_y_ready
+    adds r2, #LINE_PLAY_Y_OFFSET
+bl_thick_y_ready:
+.endif
+    mov r0, r4
+    ldr r12, [sp, #4]
+    bl bl_save_thick
+.else
+    ldr r0, [sp, #16]
+    cbz r0, bl_save_home_extra
+    ldr r3, [sp]
+    mov r1, r5
+    ldr.w r2, [r11, #8]
+    mov r0, r4
+    ldr r12, [sp, #4]
+    bl bl_save_thick
+    b bl_draw_strip
+bl_save_home_extra:
+    ldr r1, [sp, #12]
+    cbz r1, bl_draw_strip
+    ldr r3, [sp]
+    mov r1, r5
+    ldr.w r2, [r11, #8]
+    mov r0, r4
+    ldr r12, [sp, #4]
+    bl bl_save_thick
+.endif
+bl_draw_strip:
     movs r0, #6                     @ x at the left edge, y at the top, as the stock segments are placed
     str r0, [sp, #8]
+.if LINE_XL
+    lsls r1, r5, #2
+    ldr.w r2, [r11, #8]
+    ldr r0, [sp, #16]
+    cbnz r0, bl_play_y_ready
+    adds r2, #LINE_PLAY_Y_OFFSET
+bl_play_y_ready:
+    mov r0, r4
+.else
     mov r0, r4
     lsls r1, r5, #2
     ldr.w r2, [r11, #8]
+.endif
     movs r3, #STRIP
     ldr.w r12, =0x100017e9          @ the ROM rectangle fill (fb, x, y, w, h, colour, anchor)
     blx r12
@@ -176,28 +413,229 @@ bl_next:
     adds r5, #1
     cmp r5, #STRIPS
     bne bl_strip
-    ldr r3, =0x28e24ae9
+.if LINE_XL
+bl_render_done:
+.endif
+    ldr r3, =LINE_UNLOCK
     blx r3
 bl_painted:
     add sp, #20
     pop {r4-r11, pc}
 
 bl_restore:                         @ Type turned Off: the stock segments marked dirty, as setColor would mark them
+.if LINE_XL
+    push {r4-r6, lr}
+    mov r4, r0
+    mov r5, r1
+    mov r6, r2
+    ldr r3, =LINE_LOCK
+    blx r3
+    mov r0, r6
+    bl bl_clear_thick
+    movs r2, #1
+bl_dirty:
+    ldr r3, [r4, #0x18]             @ the node
+    cbz r3, bl_next_node
+    strb r2, [r3, #0x24]
+bl_next_node:
+    adds r4, #0x1c
+    subs r5, #1
+    bne bl_dirty
+    ldr r3, =LINE_UNLOCK
+    blx r3
+    pop {r4-r6, pc}
+.else
     push {r4, lr}
+    mov r4, r2
     ldr r3, =0x28e24971
     blx r3
-    ldr r0, =SEGMENTS
+    mov r0, r4
+    bl bl_clear_thick
+    ldr r0, [r9, #28]
+    cbnz r0, bl_restore_stomp_unlock
+    ldr r0, =LINE_PLAY_SEGMENTS
     movs r1, #4
     movs r2, #1
 bl_dirty:
-    ldr r3, [r0, #0x18]             @ the node
+    ldr r3, [r0, #0x18]
     strb r2, [r3, #0x24]
     adds r0, #0x1c
     subs r1, #1
     bne bl_dirty
+bl_restore_stomp_unlock:
     ldr r3, =0x28e24ae9
     blx r3
     pop {r4, pc}
+.endif
+
+bl_forget_thick:                    @ discard saved pixels without restoring them into this view's framebuffer
+    adr.w r0, bl_thick_saved
+    movs r1, #0
+    str r1, [r0]
+    adr.w r0, bl_thick_data
+    movs r2, #STRIPS
+bl_forget_strip:
+    strb r1, [r0, #2]
+    adds r0, #56
+    subs r2, #1
+    bne bl_forget_strip
+    bx lr
+
+bl_clear_thick:
+    push {r4-r11, lr}
+    sub sp, #4
+    mov r4, r0
+    adr.w r5, bl_thick_saved
+    ldr r11, [r5]
+    movs r0, #0
+    str r0, [r5]
+    adr.w r5, bl_thick_data
+    movs r6, #0
+bl_clear_strip:
+    ldrb r7, [r5, #2]
+    cbz r7, bl_clear_next
+    movs r0, #0
+    strb r0, [r5, #2]
+    cmp r11, #0                     @ any of the 3 framebuffers: each paint's is a GPDMA copy of the last one painted
+    beq bl_clear_next
+    ldrh r8, [r5]
+    ldrh r9, [r5, #4]
+    movs r10, #0
+bl_clear_column:
+    lsls r0, r6, #2
+    add r0, r10
+    movs r1, #240
+    mla r0, r1, r0, r9
+    add.w r0, r4, r0, lsl #1
+    movs r1, #12
+    mla r1, r10, r1, r5
+    adds r1, #8
+    mov r2, r7
+bl_clear_row:
+    ldrh r3, [r0]
+    cmp r3, r8
+    itt eq
+    ldrheq r3, [r1]
+    strheq r3, [r0]
+    subs r0, #2
+    adds r1, #2
+    subs r2, #1
+    bne bl_clear_row
+    adds r10, #1
+    cmp r10, #4
+    bne bl_clear_column
+bl_clear_next:
+    adds r5, #56
+    adds r6, #1
+    cmp r6, #STRIPS
+    bne bl_clear_strip
+    add sp, #4
+    pop {r4-r11, pc}
+
+bl_save_thick:
+    push {r4-r11, lr}
+    sub sp, #4
+    mov r4, r0
+    mov r5, r1
+    subs r6, r2, #1                 @ the fill's anchor 6 draws rows y - 1 down to y - h
+    mov r7, r3
+    adr.w r0, bl_thick_saved
+    str r4, [r0]
+    adr.w r8, bl_thick_data
+    movs r0, #56
+    mla r8, r5, r0, r8
+    ubfx r0, r12, #3, #5
+    lsls r0, #11
+    ubfx r1, r12, #10, #6
+    orr.w r0, r0, r1, lsl #5
+    ubfx r1, r12, #19, #5
+    orrs r0, r1
+    strh r0, [r8]
+    strb r7, [r8, #2]
+    strh r6, [r8, #4]
+    movs r9, #0
+bl_save_column:
+    lsls r0, r5, #2
+    add r0, r9
+    movs r1, #240
+    mla r0, r1, r0, r6
+    add.w r0, r4, r0, lsl #1
+    movs r1, #12
+    mla r1, r9, r1, r8
+    adds r1, #8
+    mov r2, r7
+bl_save_row:
+    ldrh r3, [r0]
+    strh r3, [r1]
+    subs r0, #2
+    adds r1, #2
+    subs r2, #1
+    bne bl_save_row
+    adds r9, #1
+    cmp r9, #4
+    bne bl_save_column
+    add sp, #4
+    pop {r4-r11, pc}
+
+.if LINE_XL
+bl_valid_divider:                   @ r11 a candidate XL divider widget -> r0 1 when it is visible and has stock divider geometry
+    ldrb r0, [r11, #0x15]
+    cbz r0, bl_not_divider
+bl_valid_geometry:                  @ the same, visible or not
+    ldrb r0, [r11, #0x14]
+    cmp r0, #6
+    bne bl_not_divider
+    ldr r0, [r11, #4]
+    cbnz r0, bl_not_divider
+    ldr r0, [r11, #8]
+    cmp r0, #120
+    bne bl_not_divider
+    ldr r0, [r11, #0xc]
+    cmp r0, #320
+    bne bl_not_divider
+    ldr r0, [r11, #0x10]
+    subs r0, #1
+    cmp r0, #1
+    ite ls
+    movls r0, #1
+    movhi r0, #0
+    bx lr
+bl_not_divider:
+    movs r0, #0
+    bx lr
+
+bl_valid_overlay:                   @ r11 the selected Play rectangle -> r0 1 when it fits inside the 320 px divider
+    ldrb r0, [r11, #0x15]
+    cbz r0, bl_not_overlay
+bl_valid_overlay_geometry:          @ the same, visible or not
+    ldrb r0, [r11, #0x14]
+    cmp r0, #6
+    bne bl_not_overlay
+    ldr r0, [r11, #4]
+    cmp r0, #320
+    bhs bl_not_overlay
+    ldr r1, [r11, #8]
+    cmp r1, #119
+    beq bl_overlay_y_ok
+    cmp r1, #120
+    bne bl_not_overlay
+bl_overlay_y_ok:
+    ldr r1, [r11, #0xc]
+    cbz r1, bl_not_overlay
+    cmp r1, #320
+    bhi bl_not_overlay
+    adds r0, r0, r1
+    cmp r0, #320
+    bhi bl_not_overlay
+    ldr r0, [r11, #0x10]
+    cmp r0, #2
+    bne bl_not_overlay
+    movs r0, #1
+    bx lr
+bl_not_overlay:
+    movs r0, #0
+    bx lr
+.endif
 
 bl_tempo_rate:                      @ r0 Type -> r0 the rate for bl_beats of its beats a cycle at the tempo, 0 if there is none
     push {r4, lr}
@@ -240,7 +678,7 @@ bl_get:                             @ r0 a stock setting ID -> r0 its value as s
     push {r4, lr}
     sub sp, #8
     mov r1, sp
-    ldr r3, =0x28e1f845             @ GET_VALUE(id, out): the value at out + 4
+    ldr r3, =LINE_GET               @ GET_VALUE(id, out): the value at out + 4
     blx r3
     cmp r0, #0
     ldr r0, [sp, #4]
@@ -525,6 +963,40 @@ bl_hue5:                            @ red, blue falling
     orr r0, r1, #0xff0000
     bx lr
 
+.if LINE_XL
+.thumb_func
+bl_view_lock:                       @ before a Pedal Edit transition's widget lock: the view-list mutex first, as the paint task takes it
+    ldr r0, =LINE_VIEW_MUTEX
+    ldr r3, =LINE_MUTEX_LOCK
+    bx r3
+
+.thumb_func
+bl_view_unlock:                     @ after the transition's view sync
+    ldr r0, =LINE_VIEW_MUTEX
+    ldr r3, =LINE_MUTEX_UNLOCK
+    bx r3
+
+.thumb_func
+bl_flip_wait:                       @ after the paint loop wakes: until the last frame shown is on the panel, a paint can hit the buffer it scans
+    push {r4, r5, r6, lr}
+    ldr r4, =LINE_LCD
+    ldrb r0, [r4]
+    ldrb r1, [r4, #1]
+    cbz r0, bl_flipped              @ the panel is not running: no interrupt will flip it
+    cbz r1, bl_flipped
+    movs r5, #FLIP_WAIT_MS
+bl_flip_poll:
+    ldrh r0, [r4, #LINE_LCD_FLIP]   @ pending, or in UPBASE but not loaded yet
+    cbz r0, bl_flipped
+    mov.w r0, #1000                 @ µs
+    ldr r3, =LINE_SLEEP
+    blx r3
+    subs r5, #1
+    bne bl_flip_poll
+bl_flipped:
+    pop {r4, r5, r6, pc}
+.endif
+
 HXTRA_SETTING_GET
 .ltorg
 .balign 4
@@ -544,9 +1016,19 @@ bl_schemes:                         @ Color's three stops but Rainbow's; a plain
     .word 0x0018ff, 0x0090ff, 0x00ffd0  @ Ocean: deep blue, blue, aqua
     .word 0x00ff70, 0x00b0ff, 0x9a00ff  @ Aurora: green, sky blue, violet
     .word 0xff00d0, 0x5000ff, 0x00f0ff  @ Neon: magenta, indigo, cyan
+.balign 4
+bl_stomp_edit_segment:              @ the free two-pixel divider band in the Stomp Edit view
+    .space 8
+    .word LINE_STOMP_EDIT_Y
+    .space 4
+    .word 2
+    .space 1
+    .byte 1
+    .space 6
 bl_data:                            @ 0 running (0 no, 1 yes, 2 one more paint for the stock line), 4 ms since the last Home paint,
-    .word 0, 0, 0, 0, 0, 0, 0       @ 8 ms into the frame, 12 the clock at the last paint (µs), 16 the phase (2^32 a cycle), 20 cycles,
+    .word 0, 0, 0, 0, 0, 0, 0      @ 8 ms into the frame, 12 the clock at the last paint (µs), 16 the phase (2^32 a cycle), 20 cycles,
                                     @ 24 1 + ms since the first Home paint, up to START_MS + 1 (0 before it)
+    .word 0                        @ 28 the last view painter (Play/Home 0, Edit 1)
 bl_sine:                            @ 128 + 127.5 sin(2 pi i / 256), rounded
     .byte 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 162, 165, 167, 170, 173
     .byte 176, 179, 182, 185, 188, 190, 193, 196, 198, 201, 203, 206, 208, 211, 213, 215
@@ -564,3 +1046,8 @@ bl_sine:                            @ 128 + 127.5 sin(2 pi i / 256), rounded
     .byte 10, 11, 12, 14, 15, 17, 18, 20, 21, 23, 25, 27, 29, 31, 33, 35
     .byte 37, 40, 42, 44, 47, 49, 52, 54, 57, 59, 62, 65, 67, 70, 73, 76
     .byte 79, 82, 85, 88, 90, 93, 97, 100, 103, 106, 109, 112, 115, 118, 121, 124
+.balign 4
+bl_thick_saved:                     @ not 0 while bl_thick_data holds pixels to restore
+    .word 0
+bl_thick_data:
+    .space STRIPS * 56

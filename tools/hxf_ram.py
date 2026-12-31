@@ -18,10 +18,10 @@ the stock bootloader checks it. Every other entry is compared with the stock
 .hxf sector by sector; the sectors that differ become an overlay in SDRAM, and
 two 8-byte jumps put into the application send its eMMC reads and writes
 through src/ramboot/ramboot_hook.c, which serves those sectors from SDRAM. This
-needs the unit's eMMC to hold the stock firmware given with --stock (or this
-same build): `run` checks that first (CRC of every sector the overlay leaves to
-the card, per changed entry) when the loader could start the eMMC, unless
---no-emmc-check.
+needs the unit's eMMC to hold the stock firmware given with --stock: `run`
+checks that first (CRC of every sector of each changed entry, as far as the
+stock entry reaches, the overlay's sectors included) when the loader could
+start the eMMC, unless --no-emmc-check.
 
 Writes the application makes (presets, settings, imported IRs) go to SDRAM by
 default and are gone at power-off (--writes ram); --writes pass lets those
@@ -59,7 +59,7 @@ H_READ, H_WRITE, H_CARD, H_RCONT, H_WCONT, H_TABLE, H_MODE, H_PSLOTS, H_PDATA, H
 # The stock 3.80 applications, by the CRC of entry 0: their two eMMC functions and
 # the card struct their literal names (RAM_RUN.md). Each begins push.w {r4-r11, lr};
 # ldr r5, [pc, #512]; ldr.w r3, [r5, #0x248]. The XL's is the same code at other
-# addresses (found by matching the Stomp's bytes; not yet run on an XL).
+# addresses (found by matching the HX Stomp's bytes; since run from RAM on an XL).
 APPS = {
     0x2B81E740: ("HX Stomp", {"read": (0x28da5354, 0x28da555c), "write": (0x28da5708, 0x28da5910)}, 0x281d0eac),
     0xF8CD14D3: ("HX Stomp XL", {"read": (0x28da82d4, 0x28da84dc), "write": (0x28da8688, 0x28da8890)}, 0x281d211c),
@@ -188,9 +188,21 @@ def runs_of(sectors):
     return runs
 
 
-def plan(firmware, stock_path, writes="ram", pool_sectors=4096, hook_bin=None):
+POOL_MAX, POOL_MIN = 4096, 1024     # sectors for written sectors; a full pool drops writes (ramboot_hook.c)
+
+
+def pool_fit(pslots):
+    """The largest pool up to POOL_MAX that ends by RB_STAGE_BASE after an overlay ending at pslots."""
+    p = POOL_MAX
+    while p >= POOL_MIN and ((pslots + 4 * p + SECTOR - 1) & ~(SECTOR - 1)) + SECTOR * p > RB_STAGE_BASE:
+        p -= 64
+    return p
+
+
+def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None):
     """Everything to load: regions [(addr, bytes, label)], the stock entries,
-    the checks of the eMMC [(first sector, count, crc)] and a summary."""
+    the checks of the eMMC [(first sector, count, crc)] and a summary. pool_sectors None: as many as fit,
+    POOL_MAX at most (a compacted Entry 4 moves every blob, so a full build's overlay takes most of the room)."""
     stock, new = load(stock_path, stock=True), load(firmware)
     app = app_of(stock[0])
     if app is None:
@@ -225,6 +237,11 @@ def plan(firmware, stock_path, writes="ram", pool_sectors=4096, hook_bin=None):
         at += len(d)
     blob = blob.ljust(data - table, b"\0") + b"".join(bytes(d) for _, d in runs)
     pslots = (at + 15) & ~15
+    if pool_sectors is None:
+        pool_sectors = pool_fit(pslots)
+        if pool_sectors < POOL_MIN:
+            fail(f"the overlay ends at {pslots:#x}: no room for a write pool of {POOL_MIN} sectors before "
+                 f"{RB_STAGE_BASE:#x}, too much changed")
     pdata = (pslots + 4 * pool_sectors + SECTOR - 1) & ~(SECTOR - 1)
     end = pdata + SECTOR * pool_sectors
     if end > RB_STAGE_BASE:
@@ -256,7 +273,7 @@ def plan(firmware, stock_path, writes="ram", pool_sectors=4096, hook_bin=None):
     regions.append((RB_HOOK_BASE, hook_region, "hook, overlay table and sectors"))
     regions.append((RB_DESC, desc, "boot descriptor"))
 
-    checks = []                                 # the sectors the overlay leaves to the card must be stock
+    checks = []                                 # every sector of each changed entry, the overlay's too, must be stock
     for i, la, lb, n in notes:
         full = la // SECTOR
         for k in range(0, full, 2048):
@@ -578,7 +595,7 @@ def main():
         p.add_argument("--stock", required=True, help="the stock 3.80 .hxf the unit holds (HX Stomp or HX Stomp XL)")
         p.add_argument("--writes", choices=("ram", "pass"), default="ram",
                        help="where the application's eMMC writes go (default: SDRAM only)")
-        p.add_argument("--pool", type=int, default=4096, help="sectors of SDRAM for written sectors (default 4096)")
+        p.add_argument("--pool", type=int, default=None, help="sectors of SDRAM for written sectors (default: as many as fit, 1024..4096)")
         if name == "plan":
             p.add_argument("--out", help="write the regions and plan.json here")
         else:

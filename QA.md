@@ -62,7 +62,7 @@ python3 tools/hx_devtest.py --record devtest     # and a recording of the run, a
 ```
 
 - **What it needs:** a build with `HX_SCREEN_MIRROR=1` (the screen, over USB) and `HX_USB_INPUT=1` (the controls, over USB), on a Mac (it reads the screen's text with macOS's Vision). Close HX Edit. Leave the unit on its Home screen in Stomp footswitch mode, on a preset with a TAP/TUNER footswitch, an empty block and no unsaved changes.
-- **What it checks:** BPM Display (taps move the tempo, Font Size Off hides it), Tap LED Color (the TAP ring turns green), Breathing Line (the divider moves, Type Off stills it), the DSP usage display (the Edit view's total out of 75), Real block names (no stock title the feature renames), the tuner's settings page, Long press's settings, More snapshots (the lit footswitch flips to 4..6 and back), and the Metronome, NAM and GR meter blocks, added from the model browser with their knobs read.
+- **What it checks:** BPM Display (taps move the tempo, Font Size Off hides it), Tap LED Color (the TAP ring turns green), Breathing Line (the divider moves, Type Off stills it), the DSP usage display (the Edit view's total out of 75), Real block names (no stock title the feature renames), the tuner's settings page, Long press's settings, More snapshots (with Snapshot BankSel on Hold, FS2 held then the lit footswitch tapped is 4..6, FS1 held and a tap brings 1..3 back; and with Snapshot BankSel on Tap, the lit footswitch flips to 4..6 and back), and the Metronome, NAM and GR meter blocks, added from the model browser with their knobs read.
 - **What it leaves:** each case puts back every setting it changes, and the run loads the preset again at the end, as it was saved, so its edits are gone. A preset with unsaved changes of yours is not loaded again: the cases that add blocks skip instead. Nothing is saved.
 - **Results:** `PASS`, `FAIL` or `SKIP` a case, `build/devtest/report.json`, and the screen of each failure as `build/devtest/<case>.png`. Exit status 0 when nothing failed.
 - **Not covered:** the GR meter's lights (they need sound through the compressor) and the boot screen (seen only at power-on).
@@ -93,7 +93,12 @@ python3 tools/hx_ctl.py get-preset -o cur.json
 python3 tools/hx_ctl.py set-model --slot 0 --model-id 555 --clear-after --clear-path-b
 python3 tools/hx_ctl.py load-preset cur.json
 python3 tools/hx_ctl.py --dry-run set-model --slot 0 --model-id 182    # prints, sends nothing
+python3 tools/hx_ctl.py writes                                         # preset writes since the unit started
 ```
+
+"verified" means that everything sent came back: every block, the input, split and output, the snapshots and the assignments. Otherwise the exit status is 3 and the output names what differs. What the unit adds itself, such as the knobs of a build, is printed as "filled in or changed by the unit"; so is `preset[0][21]`, whose routing value the unit works out itself. `set-model` keeps that value (0 with path B empty, 1 with a block on it unless the split or join is down) and path B's split and join in step with the blocks, as the unit does.
+
+`hx_ctl.py` counts the preset writes since the unit started, from run to run. There is no limit unless you set one: `--max-writes N` or `HX_MAX_WRITES` for a run, `writes --limit N` until the next restart; at the limit it sends nothing and the exit status is 4. Loading a preset still works then. A restart of the unit, or unplugging its USB cable, begins a new count. Without the notify stream (`HX_NO_NOTIFY=1`) stock 3.80 hung on the 31st write, so there the limit is 28 and loading a preset counts too. Windows does not tell when the unit started, so there each run counts for itself.
 
 `tools/hx_input.py` presses the unit's controls on a build with `HX_USB_INPUT=1`: `press fs2`, `hold fs1`, `turn knob3 -4`, `touch fs1`, `press view` (also `action`, `page_left`, `page_right`, `knob1`..`knob5`), and `press view+action` for controls pressed together. The stock button combinations (VIEW + ACTION to save, PAGE◀ + PAGE▶ for the Menu, and the rest) and how to send them are in [docs/research/m4/controls.md](docs/research/m4/controls.md).
 

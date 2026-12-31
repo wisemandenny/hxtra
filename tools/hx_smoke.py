@@ -232,11 +232,12 @@ def kind1_fillers(costs):
 
 
 # Browser categories (Entry 0 list index // 4) whose blocks hx_ctl can place (kind 1 effects,
-# kind 17 amps and preamps, kind 8 delays and reverbs, kind 31 single cabs: category 14 sub 0, which
-# no factory preset holds, built on hx_ctl.kind_params). Send/return blocks are left out.
+# kind 24 Poly Pitch and Feedbacker, kind 17 amps and preamps, kind 8 delays and reverbs, kind 31
+# single cabs: category 14 sub 0, which no factory preset holds, built on hx_ctl.kind_params).
+# Send/return blocks are left out.
 STOCK_CATEGORIES = {2: "distortion", 3: "dynamics", 4: "eq", 5: "modulation", 6: "delay", 7: "reverb",
                     8: "pitch", 9: "filter", 10: "wah", 12: "amp", 13: "preamp", 14: "cab", 16: "volume"}
-PLACEABLE_KINDS = (1, 8, 17, 31)
+PLACEABLE_KINDS = (1, 8, 17, 24, 31)
 KIND_OF = {}                                 # preset_id -> kind for blocks hx_ctl cannot look up (single cabs)
 
 
@@ -595,6 +596,7 @@ class Suite:
         """The edit buffer rewritten from empty n times (each a full preset write), the unit
         asked after each: where it stops answering, if it does (opt-in: --only rewrites)."""
         pids = [NAM[p] if p in ("a", "c") else p for p in pids]   # "a"/"c": the image's NAM entries
+        os.environ["HX_MAX_WRITES"] = "0"      # past hx_ctl's limit on purpose
         w0 = WRITES                            # a rewrite is one USB preset write a block
         for i in range(1, n + 1):
             if not place(pids, model=[4 + (i & 1)] * len(pids)):

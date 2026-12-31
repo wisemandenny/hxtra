@@ -13,8 +13,10 @@ COUNT = 0x7c                        # it refuses higher numbers
 FREE = (0x13, 0x1d, 0x1f, 0x20, 0x26, 0x2c, 0x36, 0x37, 0x4f, 0x50, 0x51, 0x52, 0x64, 0x65)   # registered by no stock stub
 
 COMMANDS = (   # (command, the feature using it or None, what it does)
+    (0x36, 'editor_extras', "what a USB editor may set: 0x19 takes HXtra's settings (src/m4/editor_extras.s; HX Stomp only)"),
     (0x51, 'usb_input', 'UI events from the host into the key queue, as the controls give them (src/m4/usb_input.s)'),
     (0x52, 'screen_mirror', 'the frame on the LCD, run-length coded (src/m4/screen_mirror.s)'),
+    (0x65, 'more_snapshots', 'the snapshot banks: read, select 0..5, rename, colour (src/m4/more_snapshots.s; HX Stomp only)'),
 )
 
 
@@ -28,11 +30,11 @@ def inc(feature):
     return f'.equ CMD, {by_feature()[feature]:#x}\n'
 
 
-def registered(read, branch_target):
+def registered(read, branch_target, register=REGISTER):
     """The commands the firmware read(va, n) registers: the movs r0, #command before each call of REGISTER."""
     found = []
-    for at in range(REGISTER - 0x8000, REGISTER + 0x10000, 2):
+    for at in range(register - 0x8000, register + 0x10000, 2):
         hw = read(at, 4)
-        if hw[1] & 0xf8 == 0xf0 and hw[3] & 0xd0 == 0xd0 and branch_target(at, hw) == REGISTER:
+        if hw[1] & 0xf8 == 0xf0 and hw[3] & 0xd0 == 0xd0 and branch_target(at, hw) == register:
             found.append(next(read(at - b, 2)[0] for b in range(2, 14, 2) if read(at - b, 2)[1] == 0x20))
     return found

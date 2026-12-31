@@ -2,12 +2,14 @@
 and switch icon, lit for the current preset and dimmed for a coloured other one, the colour read from the end of another preset's
 file, the key a save writes and a load finds, the Home paint's recolouring after a change), the stock sites they take, and the
 firmware it builds (Displays' second page, the virtual settings, the hooks)."""
+import os
 import struct
 
 import pytest
 
 import features
 import image_store
+import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import more_snapshots as ms, preset_color as pc, tap_color as tc
@@ -317,6 +319,230 @@ def test_the_preset_icons_are_red_and_dark_and_each_colour_has_both(m4emu):
 
 
 @pytest.mark.firmware
+def test_xl_preset_color_sites_and_tiles_match_the_3_80_stock_image(m4emu):
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    e0 = pa.get_entry_swapped(archive, 0)
+    segs = pa._parse_e0_segments(e0)
+
+    def read(address, size):
+        offset = pa._e0_vaddr_to_foff(segs, address, size)
+        return bytes(e0[offset:offset + size])
+
+    assert read(0x28dd8c02, 4) == pm.bl(0x28dd8c02, 0x28dbb308)
+    assert read(0x28dcb93a, 4) == pm.bl(0x28dcb93a, 0x28e2ade0)
+    assert read(0x28dcba24, 4) == pm.bl(0x28dcba24, 0x28e2ade0)
+    assert read(0x28dd8bf2, 4) == bytes.fromhex('7ff42eaf')
+    assert read(0x28dcb7ca, 4) == pm.bl(0x28dcb7ca, 0x28e2ade0)
+    assert read(0x28dcb90c, 4) == pm.bl(0x28dcb90c, 0x28e2ade0)
+
+    e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
+    names = image_store.names(e7)
+    assert [names[i] for i in (0x196, 0x221, 0x1ae, 0x152)] == [
+        b'Play_PresetSel', b'Play_PresetHXSelMedium', b'Play_Preset', b'Play_PresetHXMedium']
+    items, records, selected, dimmed = pc.xl_tile_records(e7, e8)
+    assert len(items) == len(records) == 38
+    assert selected[:1] == (0x196,) and selected[10:11] == (0x221,)
+    assert dimmed == tuple(range(577 + 18, 577 + 38))
+    new_e7, new_e8 = image_store.append_records(e7, records), image_store.append_items(e8, items)
+    assert image_store.names(new_e7) == names
+    assert image_store.image_at(new_e7, new_e8, selected[-1]).width == image_store.image_at(e7, e8, 0x221).width
+    assert image_store.image_at(new_e7, new_e8, dimmed[-1]).height == image_store.image_at(e7, e8, 0x152).height
+    _, main_symbols = m4emu.assemble(pc.MODULE, MODS, IDS)
+    _, xl_symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
+        'xl_preset_color.inc': pc.xl_include(MOD + main_symbols['preset_lit'], selected, dimmed)})
+    assert {'preset_ring_xl', 'preset_icon_xl', 'preset_ring_dim_xl', 'preset_icon_dim_xl', 'preset_paint_xl'} <= set(xl_symbols)
+
+
+@pytest.mark.firmware
+def test_xl_preset_color_patches_hooks_and_appends_tile_entries():
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    load = lambda n: pa.get_entry_swapped(archive, n)
+    patch = pm.Patch(load(0), MODS, IDS, load=load, layout=pm.XL_MENU)
+    patch.owner = 'preset_color'
+    pc.apply(patch)
+    patch.finish_chains()
+    output = patch.output()
+    xl_module = patch.modules['src/m4/preset_color_xl.s']
+    assert branch_target(pc.XL['ring'][0], patch.read(pc.XL['ring'][0], 4)) == xl_module['preset_ring_xl']
+    assert branch_target(pc.XL['icons'][0], patch.read(pc.XL['icons'][0], 4)) == xl_module['preset_icon_xl']
+    assert branch_target(pc.XL['dim_icons'][0], patch.read(pc.XL['dim_icons'][0], 4)) == xl_module['preset_icon_dim_xl']
+    assert patch.u32(pc.XL['paint_pointer'][0]) != pc.XL['paint_pointer'][1]
+    assert {0, 7, 8} == set(output)
+
+
+@pytest.mark.firmware
+def test_xl_preset_color_registers_through_the_feature_build_gate():
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    load = lambda n: pa.get_entry_swapped(archive, n)
+    output, on = pm.menu_entries(load, MODS, {'HX_PRESET_COLOR': '1'}, IDS, layout=pm.XL_MENU)
+    assert 'preset_color' in [features.name(module) for module in on]
+    assert {0, 7, 8} <= set(output)
+
+
+@pytest.mark.firmware
+def test_xl_current_preset_color_selects_ring_and_play_tile_palette(m4emu):
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
+    _, _, selected, dimmed = pc.xl_tile_records(e7, e8)
+    code, symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
+        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed)})
+    machine = m4emu.M4(code, MOD)
+    colour = [0]
+    rings, images = [], []
+    machine.stub(0x28e50000, lambda m: m.reg('r0', colour[0]))
+    machine.stub(0x28dbb308, lambda m: rings.append((m.reg('r0'), m.reg('r1'))))
+    machine.stub(0x28e2ade0, lambda m: images.append((m.reg('r0'), m.reg('r1'))))
+    widget = 0x28120000
+    for index, led in enumerate(LEDS):
+        colour[0] = index
+        machine.call(MOD + symbols['preset_ring_xl'], 3, LEDS[0])
+        assert rings[-1] == (3, led)
+        for style, source in enumerate(pc.XL_SELECTED_TILES):
+            machine.call(MOD + symbols['preset_icon_xl'], widget, source)
+            assert images[-1] == (widget, selected[style * 10 + index])
+
+
+@pytest.mark.firmware
+def test_xl_other_preset_color_selects_dim_play_tile_palette(m4emu):
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
+    _, _, selected, dimmed = pc.xl_tile_records(e7, e8)
+    code, symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
+        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed)})
+    machine = m4emu.M4(code, MOD)
+    color = [1]
+    images = []
+    machine.stub(0x28e50000, lambda m: m.reg('r0', color[0]))
+    machine.stub(0x28df6288, lambda m: m.write(m.reg('r0'), bytes(8)))
+    machine.stub(0x28df6670, lambda m: m.write(m.reg('r1'), bytes(40)))
+    machine.stub(0x28df57ec, lambda m: m.reg('r0', 0))
+    machine.stub(0x28df60a4, lambda m: m.reg('r0', 0))
+    machine.stub(0x28dad344, lambda m: m.reg('r0', 70))
+    machine.stub(0x28dad230, lambda m: m.reg('r0', 1))
+    machine.stub(0x28dad1c0, lambda m: (m.write(m.reg('r1'), key(color[0])), m.reg('r0', 8)))
+    machine.stub(0x28df5e18)
+    machine.stub(0x28e2ade0, lambda m: images.append((m.reg('r0'), m.reg('r1'))))
+    widget = 0x28120000
+    trampoline = 0x28e5ff00
+    machine.load(trampoline, bytes.fromhex('80b5 1627') + pm.bl(trampoline + 4, MOD + symbols['preset_icon_dim_xl'])
+                 + bytes.fromhex('80bd'))
+    for color[0] in range(1, 11):
+        for style, source in enumerate(pc.XL_DIM_TILES):
+            machine.call(trampoline, widget, source)
+            assert images[-1] == (widget, dimmed[style * 10 + color[0] - 1]), machine.log
+
+
+@pytest.mark.firmware
+def test_xl_other_preset_color_dims_its_footswitch_ring(m4emu):
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    e7, e8 = pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8)
+    _, _, selected, dimmed = pc.xl_tile_records(e7, e8)
+    code, symbols = m4emu.assemble('src/m4/preset_color_xl.s', MODS, IDS, inc={
+        'xl_preset_color.inc': pc.xl_include(0x28e50001, selected, dimmed)})
+    machine = m4emu.M4(code, MOD)
+    color = [1]
+    calls = []
+    machine.stub(0x28df6288, lambda m: m.write(m.reg('r0'), bytes(8)))
+    machine.stub(0x28df6670, lambda m: m.write(m.reg('r1'), bytes(40)))
+    machine.stub(0x28df57ec, lambda m: m.reg('r0', 0))
+    machine.stub(0x28df60a4, lambda m: m.reg('r0', 0))
+    machine.stub(0x28dad344, lambda m: m.reg('r0', 70))
+    machine.stub(0x28dad230, lambda m: m.reg('r0', 1))
+    machine.stub(0x28dad1c0, lambda m: (m.write(m.reg('r1'), key(color[0])), m.reg('r0', 8)))
+    machine.stub(0x28df5e18)
+    machine.stub(0x28dbb308, lambda m: calls.append(('color', m.reg('r0'), m.reg('r1'))))
+    machine.stub(0x28dbb36c, lambda m: calls.append(('mode', m.reg('r0'), m.reg('r1'))))
+    machine.stub(0x28dd8a58)
+    trampoline = 0x28e5ff00
+    asm = pm.Asm(trampoline)
+    asm.h(0xb580)
+    asm.h(0xb082)
+    asm.h(0x466b)
+    asm.h(0x2216)
+    asm.h(0x709a)
+    asm.h(0x2800)
+    asm.bl(MOD + symbols['preset_ring_dim_xl'])
+    asm.h(0xb002)
+    asm.h(0xbd80)
+    machine.load(trampoline, asm.bytes())
+    for color[0], expected in enumerate(DIMS, start=1):
+        calls.clear()
+        machine.call(trampoline, 3)
+        assert calls == [('color', 3, expected), ('mode', 3, 1)]
+
+
+def test_xl_tiles_land_after_what_earlier_features_appended(monkeypatch):
+    """xl_add_tiles numbers its tiles from the indices add_item and add_record give, past items and records another feature added."""
+    class Owner:
+        owner = 'test'
+    e7 = pm.Entry(Owner(), 7, struct.pack('<8I', 0, 0, 0x60, 0, 0, 0x60, 100, 0) + bytes(0x40))
+    e8 = pm.Entry(Owner(), 8, struct.pack('<6I', 0, 0, 50, 0x18, 0, 0x18))
+    for _ in range(3):
+        e8.add_item(b'\0\0')
+    for _ in range(2):
+        e7.add_record(bytes(image_store.RECORD))
+    asked = []
+
+    def records(_e7, _e8, first_item, first_record):
+        asked.append((first_item, first_record))
+        record = bytearray(image_store.RECORD)
+        struct.pack_into('<I', record, 8, first_item)
+        return [b'\1\1', b'\2\2'], [bytes(record)] * 2, (0x196, first_record, first_record + 1), ()
+    monkeypatch.setattr(pc, 'xl_tile_records', records)
+    assert pc.xl_add_tiles(e7, e8) == ((0x196, 102, 103), ())
+    assert asked == [(53, 102)]
+    assert e8.items[3:] == [b'\1\1', b'\2\2'] and len(e7.records) == 4
+
+
+@pytest.mark.firmware
+def test_xl_preset_tiles_with_more_snapshots_name_their_own_colour_images():
+    """More Snapshots (XL_ORDER 99) appends its 5..8 tiles first; each coloured tile ID must still resolve to its own colour's pixels."""
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    load = lambda n: pa.get_entry_swapped(archive, n)
+    patch = pm.Patch(load(0), MODS, IDS, load=load, layout=pm.XL_MENU)
+    for name, module in (('more_snapshots', ms), ('preset_color', pc)):
+        patch.owner = name
+        module.apply(patch)
+    pm.add_preset_keys(patch)
+    patch.finish_chains()
+    output = patch.output()
+    read = reader(patch.entry0())
+    symbols = patch.modules[pc.XL_MODULE]
+    selected = struct.unpack('<20H', read(symbols['selected_icons'], 40))
+    dimmed = struct.unpack('<20H', read(symbols['dim_icons'], 40))
+    e7, e8 = load(7), load(8)
+    items, _, stock_selected, stock_dimmed = pc.xl_tile_records(e7, e8)
+    snapshot_tiles = len(ms.xl_play_tiles(e7, e8)[0])
+    new = [(built, stock) for built, stock in zip(selected + dimmed, stock_selected + stock_dimmed) if built not in pc.XL_SELECTED_TILES]
+    assert len(new) == len(items) == 38
+    for k, (built, stock) in enumerate(new):
+        assert built == stock + snapshot_tiles
+        image = image_store.image_at(output[7], output[8], built)
+        assert output[8][image.offset:image.offset + image.length] == items[k]
+
+
+@pytest.mark.firmware
 def test_build_sends_the_preset_calls_the_home_paint_and_the_key_to_the_module(m4emu, monkeypatch):
     virt, real = {}, pm.Patch.module
 
@@ -363,3 +589,117 @@ def test_builds_alongside_every_other_feature():
     env = {f: '1' for m in MODS for f in features.flags(m)}
     _, on = built(env)
     assert {'tap_color', 'preset_color', 'bpm', 'breathing_line', 'more_snapshots'} <= set(on)
+
+
+XL_VIEW, XL_FS_TABLE, XL_FS_OBJ, XL_LED_STATES = 0x28400000, 0x28128d68, 0x28128e90, 0x281f561c
+XL_LOCK, XL_UNLOCK, XL_SET_IMAGE, XL_RING, XL_BUILD = 0x28e2ad40, 0x28e2adf0, 0x28e2ade0, 0x28dbb308, 0x28dcb6ec
+XL_SELECTED, XL_DIMMED = tuple(range(0x700, 0x714)), tuple(range(0x720, 0x734))   # stand-ins: Red .. White, then the Medium style
+XL_UNSELECTED = 0x1ae
+TEAL, BLUE, RED = 5, 6, 0
+P_TILE, Q_TILE = 5, 1               # 32B and 32C: the bottom row is PRST, A, B and the top PRST, C, D
+
+
+class XlPlay:
+    """preset_paint_xl after the XL Play paint, against a fake view: six tiles, the switch table (PRST, C, D / PRST, A, B), the
+    stock tiles' places in the bank, the footswitch object's pending bank, the current preset and each switch's LED state."""
+
+    def __init__(self, m4emu):
+        code, symbols = m4emu.assemble(pc.XL_MODULE, MODS, IDS, inc={
+            'xl_preset_color.inc': pc.xl_include(0x28e50001, XL_SELECTED, XL_DIMMED)})
+        self.m = m = m4emu.M4(code, MOD)
+        self.paint_fn = MOD + symbols['preset_paint_xl']
+        self.colour, self.current, self.pending = TEAL, 125, 0
+        m.stub(0x28e50000, lambda m: m.reg('r0', self.colour))
+        m.stub(0x28d98cb4, lambda m: (m.u8(XL_FS_OBJ + 0x41, self.pending), m.reg('r0', XL_FS_OBJ)))
+        m.stub(0x28df62a8, lambda m: m.reg('r0', self.current))
+        m.stub(0x28d98c0c, lambda m: m.reg('r0', XL_FS_TABLE))
+        for fn in (XL_LOCK, XL_UNLOCK, XL_SET_IMAGE, XL_RING, XL_BUILD):
+            m.stub(fn)
+        m.write(pc.XL['bank_places'][0], pc.XL['bank_places'][1])
+        m.write(XL_FS_TABLE + 4, bytes([16, 0, PRESET, 0, PRESET, 0, 17, 0, PRESET, 0, PRESET, 0]))
+        for tile in range(6):
+            self.tile(tile, XL_UNSELECTED)
+        self.leds(P_TILE)
+
+    def tile(self, index, image):
+        self.m.u32(XL_VIEW + 0x60 + 0x24 * index, image)
+
+    def leds(self, *lit):
+        self.m.write(XL_LED_STATES, bytes(int(i in lit) for i in range(6)))
+
+    def paint(self):
+        """One paint -> the calls that draw: ('image', tile, id), ('build', tile, preset), ('ring', switch, colour), lock, unlock."""
+        self.m.log.clear()
+        self.m.call(self.paint_fn, 0, XL_VIEW)
+        tile = lambda widget: (widget - XL_VIEW - 0x60) // 0x24
+        named = {XL_SET_IMAGE: lambda r: ('image', tile(r[0]), r[1]), XL_BUILD: lambda r: ('build', r[1], r[2]),
+                 XL_RING: lambda r: ('ring', r[0], r[1]), XL_LOCK: lambda r: ('lock',), XL_UNLOCK: lambda r: ('unlock',)}
+        return [named[fn](regs) for fn, regs in self.m.log if fn in named]
+
+
+def drawn(calls):
+    return [call for call in calls if call[0] in ('image', 'build')]
+
+
+def test_xl_preset_paint_leaves_a_tile_its_build_drew_in_the_new_colour(m4emu):
+    """#404: a fast switch from a Teal preset to a Blue one, whose tile build already drew it Blue before the paint saw the colour
+    change: drawing its image again would blit over its name, so nothing is drawn."""
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    assert drawn(play.paint()) == []
+    play.colour, play.current = BLUE, 126
+    play.tile(P_TILE, XL_UNSELECTED)
+    play.tile(Q_TILE, XL_SELECTED[BLUE])
+    play.leds(Q_TILE)
+    assert play.paint() == [('ring', Q_TILE, LEDS[BLUE])]
+    play.colour, play.current = TEAL, 125
+    play.tile(Q_TILE, XL_UNSELECTED)
+    play.tile(P_TILE, XL_SELECTED[10 + TEAL])
+    play.leds(P_TILE)
+    assert play.paint() == [('ring', P_TILE, LEDS[TEAL])]
+
+
+def test_xl_preset_paint_leaves_the_tile_being_left(m4emu):
+    """#403: the new preset's colour is known before its tiles are built; the tile and ring being left keep their own colour."""
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    play.paint()
+    play.colour, play.current = BLUE, 126
+    assert play.paint() == []
+
+
+def test_xl_preset_paint_rebuilds_the_current_tile_after_a_colour_setting_change(m4emu):
+    """A Preset LED Color or This Preset change builds no tile: the stock tile build redraws the current preset's tile (its image
+    through preset_icon_xl, then its texts over it) under the widget lock, once, and relights its ring."""
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    play.paint()
+    play.colour = RED
+    assert play.paint() == [('ring', P_TILE, LEDS[RED]), ('lock',), ('build', P_TILE, 125), ('unlock',)]
+    assert play.paint() == []
+    play.colour = BLUE
+    play.tile(P_TILE, XL_SELECTED[10 + RED])
+    assert drawn(play.paint()) == [('build', P_TILE, 125)]
+
+
+def test_xl_preset_paint_waits_for_a_pending_bank(m4emu):
+    """While a bank is pending its tiles blink and show another bank: nothing is drawn, and the change is drawn once it lands."""
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    play.paint()
+    play.colour, play.pending = RED, 1
+    assert play.paint() == []
+    play.pending = 0
+    assert drawn(play.paint()) == [('build', P_TILE, 125)]
+
+
+def test_xl_preset_paint_skips_hidden_tiles_and_other_modes(m4emu):
+    play = XlPlay(m4emu)
+    play.tile(P_TILE, XL_SELECTED[TEAL])
+    play.paint()
+    play.colour = RED
+    play.m.u8(XL_VIEW + 3, 1)
+    assert play.paint() == []
+    play.m.u8(XL_VIEW + 3, 0)
+    play.m.write(XL_FS_TABLE + 4, bytes(12))
+    assert play.paint() == []

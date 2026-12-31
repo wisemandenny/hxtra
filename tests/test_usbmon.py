@@ -1,6 +1,6 @@
-"""Path A Out's DSP side (issues #81, #93): src/sharc/usb_monitor.asm in ssim (the Level gain's control function taking the mode
-out of USB Input Trim, the Send jacks' writer silenced in USB Only), what the transport relies on in the stock app, its place in
-Block 3, the registry and build.py's steps."""
+"""Path A Out's DSP side (issues #81, #93, #133): src/sharc/usb_monitor.asm in ssim (the Level gain's control function taking the
+mode out of USB Input Trim, the Send jacks' writer silenced in USB Only), what the transport and Main+Snd rely on in the stock app,
+its place in Block 3, the registry and build.py's steps. USB In 3/4 Trim, on the same transport, is tests/test_usb34_trim.py."""
 import importlib.util
 import os
 import re
@@ -19,6 +19,7 @@ import ssim
 ROOT = Path(__file__).resolve().parent.parent
 QUIET = dict(log=lambda *_: None)
 WRITER, CTRL = 0x90100, 0x90300           # stand-ins for the Send writer's stock process code and the gain's control function
+TR, STACK = 0x90400, 0x3f00               # the framework's C call of the control function, and the C stack
 SRC, COPY = 0x7000, 0x7100                # the stand-in writer copies its 16-sample input (I1) to COPY
 VALUE = 0x5000                            # the value slot R8 points at
 f2u = lambda f: struct.unpack('<I', struct.pack('<f', f))[0]
@@ -49,6 +50,14 @@ fw:   DM(I4, 1) = R0;
     I4 = R8;
     R0 = DM(0, I4);
     DM(SEEN + 3) = R0;
+    I12 = DM(M7, I6);
+    JUMP (M14, I12) (DB);
+    NOP;
+    RFRAME;
+.section pm {TR:#x}
+    CJUMP CTRL_80 (DB);
+    DM(I7, M7) = R2;
+    DM(I7, M7) = PC;
     RTS;
 """
     secs, syms = sasm.assemble(src, 'usb_monitor_test')
@@ -58,13 +67,16 @@ fw:   DM(I4, 1) = R0;
 
 
 def ctrl(s, syms, pid, word):
-    """The control function as the framework calls it: pid R4, a pointer to the value R8, the gain's state R12 -> (pid, pointer,
-    value word) the stock function got, None when it was not called."""
+    """The control function as the framework calls it, a C function: pid R4, a pointer to the value R8, the gain's state R12 ->
+    (pid, pointer, value word) the stock function got, None when it was not called."""
     s.wr(VALUE, word & 0xffffffff)
+    for m in (0x25, 0x2d):                    # M5..M7, M13..M15 as the C runtime keeps them
+        s.u[m], s.u[m + 1], s.u[m + 2] = 0, 1, 0xffffffff
+    s.u[0x16] = s.u[0x17] = STACK
     s.u[4], s.u[8], s.u[12], s.u[3] = pid, VALUE, 0x6000, 0x1234
     s.wr(syms['SEEN'], 0)
-    s.call(syms['CTRL_80'])
-    assert (s.u[3], s.u[12]) == (0x1234, 0x6000)
+    s.call(TR)
+    assert (s.u[3], s.u[12], s.u[0x16], s.u[0x17]) == (0x1234, 0x6000, STACK, STACK)
     if s.rd(syms['SEEN']) != 0x777:
         return None
     return tuple(s.rd(syms['SEEN'] + k) for k in (1, 2, 3))
@@ -84,8 +96,9 @@ def write(s, syms):
     return [s.rd(COPY + k) for k in range(16)], s.u[0x11]
 
 
-@pytest.mark.parametrize('mode', [0, 1, 3])
+@pytest.mark.parametrize('mode', [0, 1])
 def test_other_modes_write_the_send_jacks(mode):
+    """Main+Snd's add: tests/test_main_send.py."""
     s, syms = dsp()
     ctrl(s, syms, 1, code(mode, 0.0))
     samples, i1 = write(s, syms)
@@ -116,13 +129,23 @@ def test_the_mode_comes_out_and_the_trim_goes_on(mode, trim):
     assert (pid, ptr) == (1, VALUE) and u2f(word) == trim, 'the stock function gets the trim alone'
 
 
-@pytest.mark.parametrize('pid, word', [(1, f2u(v)) for v in (0.0, -12.5, -120.0, 20.0, 500.0, 5000.0, -3000.0)]
-                         + [(p, code(2, 0.0)) for p in (0, 2, 3, 100)] + [(1, f2u(1e30)), (1, f2u(-1e30)), (2, 7)])
+@pytest.mark.parametrize('pid, word', [(1, f2u(v)) for v in (0.0, -12.5, -120.0, 20.0, 500.0, -3000.0)]
+                         + [(p, code(2, 0.0)) for p in (0, 2, 3, 100)] + [(1, f2u(-1e30)), (2, 7)])
 def test_everything_else_reaches_the_stock_control_function_unchanged(pid, word):
-    """0x80 is in many blocks: any pid but 1, and pid 1 at or below 500 or above the last mode, goes on as it came."""
+    """0x80 is in many blocks: any pid but 1, and pid 1 at or below 500, goes on as it came."""
     s, syms = dsp()
     s.wr(syms['USB_MODE'], 1)
     assert ctrl(s, syms, pid, word) == (pid, VALUE, word)
+    assert s.rd(syms['USB_MODE']) == 1, 'the mode as it was'
+
+
+@pytest.mark.parametrize('value', [5000.0, 4994.0, 15000.0, 20000.0, 25000.0, 1e30])
+def test_a_value_above_500_with_no_mode_of_ours_reaches_nothing(value):
+    """The stock function would make it a Level of thousands of dB or more, whose gain the stock powf gives as 0: USB 1/2's
+    playback would go silent (tests/test_usb34_trim.py runs the stock powf)."""
+    s, syms = dsp()
+    s.wr(syms['USB_MODE'], 1)
+    assert ctrl(s, syms, 1, f2u(value)) is None
     assert s.rd(syms['USB_MODE']) == 1, 'the mode as it was'
 
 
@@ -135,6 +158,28 @@ def test_dsp_is_under_the_gr_meter_in_block3():
     assert dm + n_dm == block3.nw(pm) and block3.nw(pm + n_pm) <= gr_dm and pm % 2 == 0
     assert dm >= block3.room(block3.slots(env))[0]
     assert pu.mode_word(env) == dm, 'USB_MODE is the first data word'
+
+
+def test_beside_the_phones_block_ctrl_80_is_left_out():
+    """The Phones block's control wrapper takes the mode (tools/patch_phones.py), so usb_monitor.asm's CTRL_80 would never be
+    installed: it is not placed, and the rest assembles as before, USB_MODE still the first data word."""
+    secs, syms = sasm.assemble(pu.dsp_asm(0xe7a00, 0xe5200), 'usb_monitor.asm')
+    secs2, syms2 = sasm.assemble(pu.dsp_asm(0xe7a00, 0xe5200, phones=True), 'usb_monitor.asm')
+    assert set(syms) - set(syms2) == {'CTRL_80'} and syms2['USB_MODE'] == 0xe7a00
+    assert [s.words for s in secs if s.kind == 'dm'] == [s.words for s in secs2 if s.kind == 'dm']
+    assert pu.dsp_size() == (82, 194) and pu.dsp_size(True) == (82, 166)
+    assert min(syms2[k] for k in ('ENTRY_2AAA', 'ENTRY_2AAC')) >= 0xe5200
+
+
+def test_without_drops_one_routine_up_to_the_next():
+    src = 'A:\n    NOP;\nCTRL_80:\n    R0 = 1;\nc_x:\n    RTS;\nCTRL_T34:\n    RTS;\n'
+    assert pu.without(src, 'CTRL_80') == 'A:\n    NOP;\nCTRL_T34:\n    RTS;\n'
+    assert pu.without('X:\nCTRL_80:\n    NOP;\n', 'CTRL_80') == 'X:'
+
+
+def test_mode_word_beside_the_phones_block():
+    env = {'HX_USB_MONITOR': '1', 'HX_PHONES_BLOCK': '1'}
+    assert pu.mode_word(env) == block3.place('HX_USB_MONITOR', env)[0]
 
 
 # ---- the firmware tools/patch_usbmon.py builds, and the stock app it relies on
@@ -175,9 +220,24 @@ def test_the_writers_and_the_gain_enter_the_dsp_code(patched):
     rows = {b[0]: b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8}
     assert rows[pu.SEND][4:6] == (0x60a5ed, syms['ENTRY_2AAA']), 'the writer\'s process code, its control function stock'
     assert rows[pu.GAIN][4:6] == (syms['CTRL_80'], pu.GAIN_PROC), 'the gain\'s control function, its process code stock'
-    assert rows[pu.MAIN][4:6] == (0x60a5ed, syms['ENTRY_2AA8']), 'the Main writer\'s process code (Main+Snd), its control stock'
-    assert rows[pu.PHONES][4:6] == (0x60a5ed, syms['ENTRY_2AAB']), 'the phones writer\'s process code, its control stock'
     assert rows[pu.USB_OUT][4:6] == (0x60a5ed, syms['ENTRY_2AAC']), 'USB out\'s process code (USB 3/4), its control stock'
+    assert not {0x2aa8, 0x2aab} & set(rows), 'the Main and phones writers stay stock'
+
+
+@pytest.mark.firmware
+def test_beside_the_phones_block_entry2_gets_no_ctrl_80(monkeypatch):
+    monkeypatch.setenv(pu.PHONES_FLAG, '1')
+    data = stock_l6ia()
+    new = pu.patch_dsp(data, **QUIET)
+    dm, pm = pu.dsp_place()
+    secs, syms = pa.sasm.assemble(pu.dsp_asm(dm, pm, True), 'usb_monitor.asm')
+    added = ldr_blocks(new)[len(ldr_blocks(data)):]
+    code = [s.addr for s in secs if s.kind == 'pm']
+    assert syms['CTRL_T34'] == pm and len(code) == 2 and 'CTRL_80' not in syms
+    assert [a for t, a, b in added if t == 5] == code and all(b for t, a, b in added if t == 5), \
+        'CTRL_T34 (the Phones block jumps there for K 30), then main_send.asm, no empty block'
+    rows = {b[0]: b for t, a, b in added if t == 4 and len(b) == 8}
+    assert set(rows) == {pu.SEND} and rows[pu.SEND][5] == syms['ENTRY_2AAA'], 'the Phones block wraps the gain and USB out'
 
 
 @pytest.mark.firmware
@@ -190,6 +250,17 @@ def test_only_entry2_changes(patched):
         if k != 2:
             assert data[a['payload_off']: a['payload_off'] + a['payload_len']] == \
                 new[b['payload_off']: b['payload_off'] + b['payload_len']], f'entry {k}'
+
+
+@pytest.mark.firmware
+def test_xl_monitor_uses_the_same_dsp_payload(patched):
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    xl = pa.load_l6ia_from_any(path)[0]
+    out = pu.patch_dsp(xl, **QUIET)
+    assert pa.get_entry_swapped(out, 2) == pa.get_entry_swapped(patched[1], 2)
+    assert all(pa.get_entry_swapped(out, index) == pa.get_entry_swapped(xl, index) for index in (0, 3, 4))
 
 
 @pytest.mark.firmware
@@ -225,6 +296,31 @@ def test_usb_input_trim_reaches_two_level_gains_as_it_comes():
     assert [m[0] for m in members] == list(range(n))
     assert members[98][6] == members[104][6] == pu.GAIN, 'slot k is member k - 1'
     assert members[82][6] == 0x600009, 'as blob 1 overrides slot 83 with the output block 0x60000a'
+
+
+@pytest.mark.firmware
+def test_usb_out_takes_main_before_global_eq_and_the_volume_knob():
+    """Main+Snd's Send feed is USB out's USB 1/2 input: in the root graph, USB out's writers read the Main bus straight from its
+    reader, ahead of Global EQ, the USB 1/2 playback, Main's and the phones' Level gains (the Volume knob) and the jack writers."""
+    data = stock_l6ia()
+    e4 = pa.get_entry_swapped(data, 4)
+    w4 = struct.unpack('<%dI' % (len(e4) // 4), e4)
+    b0 = pa.entry4_blob.blob(w4, 0)
+    n, at = b0[0xa], b0[0xb]
+    members = [b0[at + 20 * k: at + 20 * k + 20] for k in range(n)]
+    kind = [m[6] for m in members]
+    ins = [tuple(b0[m[8]: m[8] + m[7]]) for m in members]
+    outs = [tuple(b0[m[10]: m[10] + m[9]]) for m in members]
+    init = [b0[m[12] + 1] if m[11] else None for m in members]
+    reader = kind.index(0x261a)
+    assert init[reader] == 2, 'the Main bus (stereo bus 2)'
+    usb = [k for k in range(n) if kind[k] == pu.USB_OUT and init[k] in (0, 1)]
+    assert usb == [reader + 1, reader + 2] and [ins[k] for k in usb] == [(outs[reader][0],), (outs[reader][1],)]
+    eq = kind.index(0x600012)
+    gains = [k for k in range(eq, n) if kind[k] == pu.GAIN]
+    assert usb[-1] < eq and gains == [98, 104, 118, 122, 132, 133], 'the trims, Main\'s gains, the phones\' gains'
+    writers = [kind[k] for k in range(n) if kind[k] in (0x2aa8, pu.SEND, 0x2aab)]
+    assert writers == [0x2aa8, 0x2aa8, pu.SEND, pu.SEND, 0x2aab, 0x2aab] and kind.index(0x2aa8) > usb[-1]
 
 
 def build_steps(tmp_path, monkeypatch, unit, env):

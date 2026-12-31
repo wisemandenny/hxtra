@@ -1,18 +1,15 @@
 <div align="center">
 
-<a href="https://wisemandenny.github.io/hxtra/web/"><img src="docs/assets/banner.svg" alt="HXtra: custom firmware for the Line 6 HX Stomp" width="100%"></a>
+<a href="https://wisemandenny.github.io/hxtra/web/"><img src="docs/assets/banner.svg" alt="HXtra: custom firmware for the Line 6 HX Stomp/XL" width="100%"></a>
 
 [![Release](https://img.shields.io/github/v/release/wisemandenny/hxtra?style=flat-square&color=ff2e93&label=release)](https://github.com/wisemandenny/hxtra/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/github/license/wisemandenny/hxtra?style=flat-square&color=blue)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/wisemandenny/hxtra?style=flat-square&color=yellow)](https://github.com/wisemandenny/hxtra/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/wisemandenny/hxtra?style=flat-square)](https://github.com/wisemandenny/hxtra/commits/main)
 
-<!-- demo: tour, a short loop of the virtual HX Stomp from tools/hx_mirror.py -->
-<p><img src="https://github.com/user-attachments/assets/99592c3e-ca54-4d37-9175-e349437fe3bb" width="480" alt="A tour of HXtra on the HX Stomp: the BPM display, the Breathing Line, DSP usage in the Edit view, six snapshots and the Rainbow TAP LED"></p>
-
 </div>
 
-<a href="https://wisemandenny.github.io/hxtra/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: HXtra never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
+<a href="https://wisemandenny.github.io/hxtra/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp/XL: HXtra never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
 
 <table>
 <tr>
@@ -22,7 +19,7 @@
 
 <img src="docs/assets/icons/try.svg" width="40" height="40" align="absmiddle" alt=""> **[Try before you install](https://wisemandenny.github.io/hxtra/web/#try-without-installing)**
 
-Run HXtra from the HX Stomp's memory for one session. Nothing is written to the unit, and a power-cycle brings back what you had.
+Run HXtra from the HX Stomp/XL's memory for one session. Nothing is written to the unit, and a power-cycle brings back what you had.
 
 &nbsp;
 
@@ -56,169 +53,44 @@ The setup page builds HXtra locally from your own firmware file, right in your b
 
 <p align="center"><a href="https://wisemandenny.github.io/hxtra/web/"><img src="docs/assets/install-hxtra.svg" alt="Install HXtra" width="60%"></a></p>
 
+HXtra runs on the HX Stomp and the HX Stomp XL, but **the HX Stomp XL build has fewer features**. It leaves out [EXP Display](https://wisemandenny.github.io/hxtra/web/features.html#exp-display), [I/O Meters](https://wisemandenny.github.io/hxtra/web/features.html#io-meters), [Footswitch View](https://wisemandenny.github.io/hxtra/web/features.html#footswitch-view), [MIDI Block](https://wisemandenny.github.io/hxtra/web/features.html#midi-block), [Phones Block](https://wisemandenny.github.io/hxtra/web/features.html#phones-block), [More Blocks](https://wisemandenny.github.io/hxtra/web/features.html#more-blocks), [Distortion Mix](https://wisemandenny.github.io/hxtra/web/features.html#distortion-mix), [Hold Sustain](https://wisemandenny.github.io/hxtra/web/features.html#hold-sustain) and [DI Blend](https://wisemandenny.github.io/hxtra/web/features.html#di-blend), and a few settings of the features it has: see the <a href="#-does-hxtra-run-on-the-hx-stomp-xl">FAQ</a>.
+
 ## Features
 
-HXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance.
-
-<sub>*Demos were recorded from a real HX Stomp's screen, along with its audio and button presses, then overlaid on a simulated HX Stomp.*</sub>
-
-### <img src="docs/assets/icons/tuner.svg" width="28" height="28" align="top" alt=""> Extra tuner settings
-
-*On the tuner's own third page*
-
-- **Tuner button** (Hold, Press): "Hold" opens the tuner when you hold TAP (stock behavior); "Press" opens it with a press, and TAP no longer taps the tempo.
-- **Tuner lock** (Off, On): On locks the tuner's other settings (Output, Reference, Type, Trails, Offsets).
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#tuner-settings"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/bpm.svg" width="40" height="28" align="top" alt=""> BPM Display
-
-*Global Settings › BPM Display*
-
-- **Font size** (XL, L, M, S, Off): the size of the tempo text at the top left of the Home screen. Off hides it.
-- **Color** (White, Gray, Red, Orange, Yellow, Green, Cyan, Blue, Purple, Tempo): the tempo text's and the beat dot's colour. Tempo follows the TAP footswitch's colour (Tap LED Color).
-- **Dot position** (Left, Right, Both, Off): where the beat dot blinks with TAP, beside the preset number. Off hides it; with both Off the BPM display is off.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#bpm"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/breathing-line.svg" width="28" height="28" align="top" alt=""> Breathing Line
-
-*Global Settings › Breathing Line*
-
-- **Color** (White, Red, Green, Blue, Fire, Ice, Sunset, Ocean, Aurora, Neon, Rainbow): the colour or gradient of the line across the middle of the Home screen.
-- **Type** (Off, Steady, Breathe, Cylon, Comet, Heart, Sparkle): how it moves; Off gives back the stock line.
-- **Speed** (1–10, Tempo): the speed of the animation. 1 = 8s/cycle, 10 = 0.8s/cycle; Tempo follows the tempo.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#breathing-line"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/dsp-usage.svg" width="32" height="32" align="top" alt=""> DSP Usage Display
-
-*Global Settings › DSP Usage Display*
-
-- Each block shows its share of the DSP, in the Edit view and in the model browser, and the top right corner the total.
-- **Model Browser** (On, Off): the shares in the model browser.
-- **Edit Blocks** (On, Off): the shares on the Edit view's blocks.
-- **Total** (Small, Large, Off): the total in the top right corner. Small, the default, draws it in the meter's small digits; Large in the title's font; Off leaves the corner to the title, so a long preset name isn't covered.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#dsp-usage-display"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/gr-meter.svg" width="28" height="28" align="top" alt=""> Compressor Gain Reduction Meter
-
-*New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester and Red Squeeze compressors*
-
-- **Mtr Size** (Off, S, M, L, XL): the meter's thickness. Each size is an additional 5px; off disables the meter.
-- **Mtr Pos** (Middle, Top, Left, Bottom, Right): Location of the meter on the Home screen and on the compressor's edit screen. Middle takes the place of the line across the middle, and disables breathing line.
-- **Mtr Dir** (Normal, Reverse): Normal fills left to right or top to bottom; Reverse the other way. Useful for Left/Right position settings.
-
-The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#gr-meter"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/long-press.svg" width="28" height="28" align="top" alt=""> Virtual Footswitches (FS6-10)
-
-*Global Settings › Footswitches*
-
-- **Assign a block**: in the block's Bypass Assign, press Page › once to see MIDI In, then turn MIDI In up from Off: FS6 is one click up, FS10 five
-- **Parameters**: assign one to the same FS in Controller Assign, and it follows the footswitch too.
-- **MIDI**: **underneath, FS6 … FS10 are MIDI CC 20 … 24.** HX Edit shows them that way, and a MIDI controller sending those CCs switches them as well.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#virtual-footswitches"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/long-press.svg" width="28" height="28" align="top" alt=""> Foot Switch Long Press
-
-*Global Settings › Footswitches*
-
-- **FS1 … FS5 Hold** (Off, Tuner, FS4, FS5, FS6 … FS10): what holding that footswitch for a second does in Stomp mode. FS6 … FS10 are virtual footswitches: assign blocks to them in Bypass Assign.
-- **FS6 … FS10 Function** (Tuner, Stomp, Bank Up, Bank Dn, PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode&gt;, &lt;FS Mode, AllBypas, TogglEXP, GlobalEQ): what that virtual footswitch does, as FS3 … FS5 Function do for the real ones. Stomp, the default, toggles its blocks; GlobalEQ opens Global EQ, and any footswitch press goes back to Home.
-- **Switch a virtual footswitch**: hold the footswitch whose Hold is set to that FS. By default, holding FS1 switches FS6, and so on up to FS5 and FS10.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#long-press"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> More Snapshots (4-6)
-
-- Six snapshots per preset: press the lit snapshot footswitch again to flip between snapshots 1–3 and 4–6.
-- Once a preset has snapshots 4–6, next and previous snapshot (SnpshtUp, SnpshtDn, MIDI CC 69) step through all six: next on 3 goes to 4, and next on 6 back to 1.
-- MIDI CC 69 selects any of the six directly: values 0–2 for snapshots 1–3, 3–5 for 4–6.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#more-snapshots"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/tap-command.svg" width="28" height="28" align="top" alt=""> Tap Command
-
-*Menu › Command Center, on FS1 … FS5*
-
-- **Tap** (a Command for an FS slot, after Hotkey): the footswitch taps the tempo as TAP does, only in the presets where you put it, and its ring blinks the tempo. The footswitch must be a Stomp switch (Global Settings › Footswitches for FS3 … FS5). On stock firmware the footswitch doesn't tap.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#tap-command"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/tap-color.svg" width="28" height="28" align="top" alt=""> TAP LED Color
-
-*Global Settings › Displays*
-
-- **Tap LED Color** (Red, DkOrange, LtOrange, Yellow, Green, Teal, Blue, Violet, Pink, White, Rainbow, Random, Off): the colour of the TAP footswitch's blinking LED ring, and the icon and label of TAP/TUNER on the Home screen. Rainbow fades the ring a small step through the rainbow on each beat; Random picks a new colour at each beat. Both keep the label white. Off stops the blink: it takes the place of the stock Tap Tempo LED setting.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#tap-led-color"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/preset-color.svg" width="28" height="28" align="top" alt=""> Preset Mode LED Color
-
-*Global Settings › Displays, page 2*
-
-- **This Preset** (None, Red, DkOrange, LtOrange, Yellow, Green, Teal, Blue, Violet, Pink, White): the current preset's own colour, kept when you save the preset. In Preset footswitch mode its ring and its switch icon on the Home screen are lit in that colour while it is selected, and dimmed while it is not.
-- **Preset LED Color** (Red, DkOrange, LtOrange, Yellow, Green, Teal, Blue, Violet, Pink, White): the colour of a preset without its own while it is selected. Such a preset's ring stays off while it is not, as stock.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#preset-led-color"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/metronome.svg" width="35" height="28" align="top" alt=""> Metronome
-
-*New block: Looper › Metronome*
-
-- **Time** (a note value, synced to the tempo): the beat, as a delay's Time.
-- **Level** (−60 … +6 dB): the click's volume.
-- **Accent** (Off, 2 … 12): every nth beat is a downbeat, a higher click.
-- **Thru** (Off, On): On plays your signal with the click under it; Off plays the click alone.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#metronome"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/usb-monitor.svg" width="28" height="28" align="top" alt=""> USB & Send Routing
-
-*Global Settings › Ins/Outs, page 3*
-
-- **Path A Out**: where path A's output goes, in every preset.
-  - **Main L/R**: as stock.
-  - **Send/USB**: to your computer on USB 3/4, so you monitor through your DAW. Main and the phones play what the computer sends back. The Send jacks get it too.
-  - **USB Only**: to your computer only; the Send jacks stay silent.
-  - **Main+Snd**: Main L/R as usual, plus a copy to the Send jacks and USB 3/4.
-- Don't use Send/USB or Main+Snd in a preset with an FX Loop block: it feeds back.
-
-### <img src="docs/assets/icons/real-names.svg" width="28" height="28" align="top" alt=""> Real Block Names
-
-*No settings*
-
-- Renames blocks to the gear they were based on: e.g. Deez One Mod becomes Boss DS-1 Mod.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#real-block-names"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/fx-gate.svg" width="28" height="28" align="top" alt=""> FX Loop Noise Gate
-
-*Gate, Threshold and Decay knobs on the FX Loop and Return blocks*
-
-- A noise gate on what comes back from the loop, like the Input block's, so a noisy pedal in the loop no longer takes a Noise Gate block.
-- Each FX Loop and Return block then counts 0.2% (mono) or 0.4% (stereo) more toward the DSP limit.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#fx-loop-gate"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/gate-sidechain.svg" width="28" height="28" align="top" alt=""> Noise Gate Input Sidechain
-
-*Input Sidechain knob on the Noise Gate block*
-
-- On, the Noise Gate opens and closes on your guitar as it comes in, so a gate after a high-gain drive follows the clean guitar.
-- Each Noise Gate block then counts 0.1% (mono) or 0.2% (stereo) more toward the DSP limit.
-- *Experimental:* tested with recorded signals, not yet with a played instrument, so it may need tuning. It works only with a cable in the HX Stomp's guitar input.
-
-<a href="https://wisemandenny.github.io/hxtra/web/features.html#gate-sidechain"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/nam.svg" width="28" height="28" align="top" alt=""> NAM A2 Lite
-
-- [Neural Amp Modeler](https://www.neuralampmodeler.com) captures on the HX Stomp's own DSP, from [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite). The setup page converts your `.nam` files.
+Every feature's settings, where to find them, and its demos are in the [feature guide](https://wisemandenny.github.io/hxtra/web/features.html).
+
+<a href="https://wisemandenny.github.io/hxtra/web/features.html#demos"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+- **[Label Color](https://wisemandenny.github.io/hxtra/web/features.html#overview)**: HXtra's settings and knobs have teal labels, or another colour you pick, so you can tell them from the stock ones at a glance.
+- **[Extra tuner settings](https://wisemandenny.github.io/hxtra/web/features.html#tuner-settings)**: open the tuner with a press of TAP, lock its settings, and have it name notes with sharps instead of flats.
+- **[BPM Display](https://wisemandenny.github.io/hxtra/web/features.html#bpm)**: shows the tempo on screen, with a beat dot that blinks in time.
+- **[Breathing Line](https://wisemandenny.github.io/hxtra/web/features.html#breathing-line)**: animates the line across the middle of the screen in the colours, motion and speed you pick, in time with the tempo if you like.
+- **[DSP Usage Display](https://wisemandenny.github.io/hxtra/web/features.html#dsp-usage-display)**: shows how much DSP each block takes, and the preset's total, so you know what still fits.
+- **[Compressor Gain Reduction Meter](https://wisemandenny.github.io/hxtra/web/features.html#gr-meter)**: shows how hard a compressor is working while you play, so you can dial it in by eye.
+- **[EXP Display](https://wisemandenny.github.io/hxtra/web/features.html#exp-display)** (HX Stomp only): shows where your expression pedals sit, as bars and values on the Home screen.
+- **[I/O Meters](https://wisemandenny.github.io/hxtra/web/features.html#io-meters)** (HX Stomp only): shows your input and output levels, and their loudness if you like, on the Home screen or in the Edit view.
+- **[Virtual Footswitches](https://wisemandenny.github.io/hxtra/web/features.html#virtual-footswitches)**: five more footswitches with no switch of their own, which you press by holding a real one or over MIDI.
+- **[Foot Switch Long Press](https://wisemandenny.github.io/hxtra/web/features.html#long-press)**: gives a footswitch a second job when you hold it, such as opening the tuner or pressing a virtual footswitch.
+- **[Looper](https://wisemandenny.github.io/hxtra/web/features.html#looper)**: lets you clear a stopped loop without hearing it first, and makes a quick double press stop the loop more reliably.
+- **[More Snapshots](https://wisemandenny.github.io/hxtra/web/features.html#more-snapshots)**: doubles the snapshots in every preset, to six on the HX Stomp and eight on the HX Stomp XL.
+- **[Lit Snapshot Switches](https://wisemandenny.github.io/hxtra/web/features.html#cycling-snapshots)**: a footswitch that steps through snapshots lights up for the one that's playing, in its colour, not the next one.
+- **[Tap Command](https://wisemandenny.github.io/hxtra/web/features.html#tap-command)**: makes a footswitch tap the tempo only in the presets where you want it.
+- **[TAP LED Color](https://wisemandenny.github.io/hxtra/web/features.html#tap-led-color)**: picks the colour of the TAP footswitch's blinking ring, Rainbow and Random included, or turns the blink off.
+- **[Preset Mode LED Color](https://wisemandenny.github.io/hxtra/web/features.html#preset-led-color)**: gives each preset its own footswitch colour in Preset mode, so you can see which switch holds which preset.
+- **[Metronome](https://wisemandenny.github.io/hxtra/web/features.html#metronome)**: a click-track block in time with the tempo, with an accented downbeat, under your signal or on its own.
+- **[USB & Send Routing](https://wisemandenny.github.io/hxtra/web/features.html#usb-monitoring)**: sends your tone to the computer to monitor through your DAW, or copies it to the Send jacks for a front-of-house feed.
+- **[Footswitch View](https://wisemandenny.github.io/hxtra/web/features.html#footswitch-view)** (HX Stomp only): a screen on VIEW that shows your footswitches and their blocks, as the HX Stomp XL does.
+- **[MIDI Block](https://wisemandenny.github.io/hxtra/web/features.html#midi-block)** (HX Stomp only): a block that sends a MIDI CC or program change as it turns on or off, to switch other gear along with your blocks.
+- **[Phones Block](https://wisemandenny.github.io/hxtra/web/features.html#phones-block)** (HX Stomp only): gives the headphones a mix of their own, such as a click only you hear, or the dry guitar.
+- **[Volume Off](https://wisemandenny.github.io/hxtra/web/features.html#volume-off)**: turns the VOLUME knob off, so your outputs stay at unity and a bumped knob can't change your level on stage.
+- **[More Blocks](https://wisemandenny.github.io/hxtra/web/features.html#more-blocks)** (HX Stomp only): up to 16 blocks in a preset, in parallel, in series or with a tail.
+- **[Real Block Names](https://wisemandenny.github.io/hxtra/web/features.html#real-block-names)**: names blocks after the gear they're based on, so Deez One Mod reads Boss DS-1 Mod.
+- **[FX Loop Noise Gate](https://wisemandenny.github.io/hxtra/web/features.html#fx-loop-gate)**: a noise gate in the FX Loop and Return blocks, so a noisy pedal in the loop doesn't need a Noise Gate block.
+- **[Noise Gate Input Sidechain](https://wisemandenny.github.io/hxtra/web/features.html#gate-sidechain)** (experimental): lets a Noise Gate after a high-gain drive follow your clean guitar, so it closes when you stop playing.
+- **[Distortion Mix](https://wisemandenny.github.io/hxtra/web/features.html#distortion-mix)** (HX Stomp only): blends the clean signal back into the mono distortions, full range or only the lows, for bass and parallel drive.
+- **[Hold Sustain](https://wisemandenny.github.io/hxtra/web/features.html#hold-sustain)** (HX Stomp only): freezes the sound you just played so it rings on under what you play next.
+- **[DI Blend](https://wisemandenny.github.io/hxtra/web/features.html#di-blend)** (HX Stomp only): mixes your clean input under the processed sound, like a second DI track.
+- **[NAM A2 Lite](https://wisemandenny.github.io/hxtra/web/features.html#nam-a2-lite)**: plays [Neural Amp Modeler](https://www.neuralampmodeler.com) captures on the HX Stomp/XL's own DSP, and the setup page converts your `.nam` files.
 
 <div align="center">
 
@@ -258,7 +130,7 @@ The patcher makes up its own setting IDs and packs their values into unused reco
 </td>
 <td valign="top">
 
-### <img src="docs/assets/icons/dev-pipeline.svg" width="28" height="28" align="top" alt=""> From Python to HX Stomp
+### <img src="docs/assets/icons/dev-pipeline.svg" width="28" height="28" align="top" alt=""> From Python to HX Stomp/XL
 `tools/m4asm.py` assembles each feature's code with `clang`, the patcher places it in free space in the firmware and points the hooked stock calls at it, and `tools/hxf.py` packs the result into a new `.hxf`.
 
 &nbsp;
@@ -277,7 +149,7 @@ Every feature's M4 code runs on an emulated Cortex-M4 ([unicorn](https://www.uni
 <td valign="top">
 
 ### <img src="docs/assets/icons/dev-mirror.svg" width="28" height="28" align="top" alt=""> Screen mirror and demo videos
-A developer build streams the HX Stomp's screen over USB, and `tools/hx_mirror.py` records it with every control event and renders the demo videos on the [feature tour](https://wisemandenny.github.io/hxtra/web/features.html).
+A developer build streams the HX Stomp/XL's screen over USB, and `tools/hx_mirror.py` records it with every control event and renders the demo videos on the [feature tour](https://wisemandenny.github.io/hxtra/web/features.html).
 
 &nbsp;
 
@@ -298,7 +170,7 @@ A developer build streams the HX Stomp's screen over USB, and `tools/hx_mirror.p
 <td width="50%" valign="top">
 
 ### 100% reverse engineered
-The HX Stomp has no SDK, no documentation, no source code and no debug symbols. Everything HXtra changes had to be found first by reading raw disassembly of a stripped binary that runs on two processors: the Cortex-M4 that runs the screen and footswitches, and the SHARC DSP that processes the audio.
+The HX Stomp/XL has no SDK, no documentation, no source code and no debug symbols. Everything HXtra changes had to be found first by reading raw disassembly of a stripped binary that runs on two processors: the Cortex-M4 that runs the screen and footswitches, and the SHARC DSP that processes the audio.
 
 &nbsp;
 
@@ -325,13 +197,29 @@ One person chose every feature and decided how each should look, feel and behave
 
 &nbsp;
 
+### <img src="docs/assets/icons/faq-xl.svg" width="28" height="28" align="top" alt=""> Does HXtra run on the HX Stomp XL?
+*Yes, with fewer features and much less testing than on the HX Stomp.*
+
+- Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
+- **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter, Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing, the Looper settings, the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
+- **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, MIDI Block, Phones Block, More Blocks, Distortion Mix, Hold Sustain and DI Blend.
+- **HX Stomp only, in features both have**: the GR Meter section (Segment Size, Show dB), Snapshot BankSel and the preset list's 4–6, holds that run PresetUp … GlobalEQ themselves, and MIDI CC 20 … 24 toggling the virtual footswitches' blocks.
+- **Less tested**: HX Stomp XL builds have had far fewer hours on a real unit. They're checked by automated tests and by the test runs HX Stomp XL owners report on [#272](https://github.com/wisemandenny/hxtra/issues/272). Its open issues are under [Known issues](#known-issues).
+
+&nbsp;
+
 </td>
 <td width="50%" valign="top">
 
 ### <img src="docs/assets/icons/faq-presets.svg" width="28" height="28" align="top" alt=""> Will this break my presets?
 - **No.** Presets made on stock firmware open in HXtra.
-- A preset saved with snapshots 4–6 still loads on stock firmware, as snapshots 1–3.
+- On the HX Stomp, a preset saved with snapshots 4–6 still loads on stock firmware, as snapshots 1–3.
+- A preset that uses a block your build leaves out, such as the Metronome or a Noise Gate with Input Sidechain On, opens with no blocks on that build and on stock firmware. Don't save it there: it is still stored as it was, and opens again on a build with that feature.
+- A preset with 3 NAM blocks, saved on a build with 3 NAM slots, plays only 2 of them on a build with 2, the setup page's most: the third passes its input through, as any NAM block beyond a build's slots does. A build with `HX_NAM_SLOTS=3` ([build it yourself](docs/building.md)) plays all three again.
+- A preset with more than 8 blocks opens with no blocks on stock firmware and on older HXtra releases, and a serial or tail one plays as parallel there. HX Edit's exports and backups of these presets haven't been checked.
 - HX Edit opens, exports and imports HXtra presets, but its exports (`.hlx`) and backups (`.hxb`) hold snapshots 1–3 only.
+- A preset saved with a Distortion Mix distortion in it probably opens with no blocks on a build without Distortion Mix and on stock firmware (not tested yet). Don't save it there: it is still stored as it was, and opens again on a build with Distortion Mix.
+- HX Edit drops the Metronome block: its exports hold the block with no values, and importing one leaves that slot empty. Add the Metronome again after an import.
 - Presets made with an older release of [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite) won't load their NAM blocks in HXtra, so add NAM to those presets again. Presets from its current release open as they are.
 
 &nbsp;
@@ -346,9 +234,14 @@ HXtra itself doesn't: it runs on the processor that drives the screen and footsw
 
 - **Compressor Gain Reduction Meter**, on the compressors that have it
 - **Metronome**, while the block is in a preset
+- **Hold Sustain**, while the block is in a preset
+- **DI Blend**, a little all the time, and a little more while the knob is not Off
+- **Distortion Mix**, 1% on each mono distortion block, when ticked on the setup page, and a little for the Auto-Gain setting
 - **FX Loop Noise Gate**, on each FX Loop and Return block
 - **Noise Gate Input Sidechain**, on each Noise Gate block
-- **USB & Send Routing**, to move path A's output
+- **USB & Send Routing**, to move path A's output, and to trim USB 3/4's playback on the Send jacks while USB In 3/4 Trim is not at 0 dB
+- **MIDI Block**, while the block is in a preset
+- **Phones Block**, while the block is in a preset, and on the phones' two gains and the Input blocks' outputs while Phones Monitor is HP Block, Dry or Input
 - **NAM A2 Lite** blocks, like any amp block
 
 If you hear crackling, leave those out on the setup page.
@@ -359,7 +252,7 @@ If you hear crackling, leave those out on the setup page.
 <td valign="top">
 
 ### <img src="docs/assets/icons/faq-choose.svg" width="28" height="28" align="top" alt=""> Can I choose which features I get?
-Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite blocks (3, 2, 1 or none), the gain reduction meter, the Metronome, the FX Loop gate, USB & Send Routing and Input Sidechain. They share the HX Stomp's spare DSP memory, so the page shows what's left as you tick, and fewer NAM blocks leave room for more of the others. Real block names is a box too. Every other feature is always in; to leave one of those out, [build it yourself](docs/building.md).
+Partly. For the HX Stomp, the setup page lets you pick the **DSP features**: how many NAM A2 Lite blocks (2, 1 or none), the gain reduction meter, the Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks (one box), Hold Sustain, DI Blend and Distortion Mix. They share the HX Stomp's spare DSP memory, so the page shows what's left as you tick, and fewer NAM blocks leave room for more of the others. Real block names is a box too, and the one choice for the HX Stomp XL. Every other feature is always in; to leave one of those out, [build it yourself](docs/building.md).
 
 &nbsp;
 
@@ -401,7 +294,12 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
-- A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
+- With HX Edit connected, snapshots 4–6 can chop any block that differs from snapshots 1–3, which sounds like a buzz on a reverb. Each time HX Edit reads the preset, the HX Stomp briefly switches to 1–3 and back. Quit HX Edit completely (closing its window isn't enough) before playing on snapshots 4–6.
+- A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). With Distortion Mix, each mono distortion block counts 1% more. To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
+- With Distortion Mix in your build, factory presets 13B, 18A and 29C open with no blocks: Distortion Mix adds 1% to each mono distortion block's cost, which takes these three just over the DSP limit. Untick Distortion Mix on the setup page to use them ([#465](https://github.com/wisemandenny/hxtra/issues/465)).
+- After loading a preset that's over the DSP limit (it loads empty), Path A Out acts as Main L/R until you change Path A Out (turn it away and back).
+- HX Stomp XL: the Breathing Line stops moving while the TAP tempo pop-up or a header notice is up ([#387](https://github.com/wisemandenny/hxtra/issues/387)).
+- HX Stomp XL: with the gain reduction meter at Middle, its band covers the tails of g, j, p and y in the preset name on the Play view ([#483](https://github.com/wisemandenny/hxtra/issues/483)).
 
 Found something else? [Open an issue](https://github.com/wisemandenny/hxtra/issues/new/choose).
 
