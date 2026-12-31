@@ -71,6 +71,8 @@ To add features, set their switches (the [features page](https://wisemandenny.gi
 | [NAM A2 Lite](https://wisemandenny.github.io/hxtra/web/features.html#nam-a2-lite) | `HX_NAM_SLOTS=3`, `2`, `1`, `0` (off); unset, the most that fit; the setup page offers 2 at most |
 | [Boot screen](#boot-screen) | `--splash`, `--splash-text` |
 
+`HX_LOAD_METER=1`, with `HX_DSP_METER=1` and `HX_OVERLOAD_GUARD=1` (HX Stomp only, not on the setup page), makes the DSP meter's corner total the DSP's real load in per cent (`39%`) in place of the declared `used/75`: see [the note](research/features/dsp-meter.md).
+
 Switches combine. The Metronome, the FX Loop gate, the GR meter, DI Blend, Distortion Mix, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks, the Hold Sustain block, the I/O Meters and Overload Guard put code on the DSP, in the room NAM A2 Lite's blocks leave in Block 3 and in Entry 2, the DSP's boot stream (`python3 tools/block3.py` prints both; the Hold Sustain block fits only beside 1 NAM slot or none): `HX_NAM_SLOTS=3`, `2`, `1` or `0` sets how many NAM blocks can play at once (`0`: no NAM A2 Lite, which skips steps 1, 2 and 4), and unset, `build.py` takes the most that leave room for the features you turned on. A build whose DSP features don't fit beside `HX_NAM_SLOTS` stops with what they take and what is left. For example, every feature but the boot picture:
 
 ```sh

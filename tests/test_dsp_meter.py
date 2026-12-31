@@ -10,8 +10,8 @@ import features
 import patch_amp as pa
 import patch_menu as pm
 import setting_ids
-from features import dsp_meter
-from firmware import branch_target, built, built_e0, reader
+from features import dsp_meter, gr
+from firmware import branch_target, built, built_e0, reader, stock_e0
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -32,6 +32,7 @@ FONT = {                            # what the glyphs must look like, independen
     '6': ('###', '#..', '###', '#.#', '###'), '7': ('###', '..#', '..#', '..#', '..#'),
     '8': ('###', '#.#', '###', '#.#', '###'), '9': ('###', '#.#', '###', '..#', '###'),
     '/': ('..#', '..#', '.#.', '#..', '#..'),
+    '%': ('#.#', '..#', '.#.', '#..', '#.#'),
 }
 GLYPH = {tuple(rows): ch for ch, rows in FONT.items()}
 EDIT_BLOCKS, MODEL_BROWSER, TOTAL = IDS['dsp_meter.blocks'], IDS['dsp_meter.browser'], IDS['dsp_meter.total']
@@ -868,3 +869,113 @@ def test_model_browser_alone_picks_whether_the_browser_shows_numbers(browser, bl
     browser.lists[(2, 0)] = [2345] * 5
     browser.settings.update({EDIT_BLOCKS: blocks_on, MODEL_BROWSER: browser_on})
     assert browser.paint().numbers() == (['23'] * 5 if browser_on == ON else [])
+
+
+# The real load (HX_LOAD_METER=1): load_frame keeps what overload_guard.asm sends in frame word 249, and the total shows it
+REDRAW = gr.STOMP.redraw & ~1
+LINK, FRAME, MAGIC = 0x28900100, 0x28b00000, 0xf00dface
+LOAD_WORD, LOAD_TAG, LOAD_HOLD = 249, 0x10ad, 24
+
+
+def swapped(v):
+    return (v >> 16 | v << 16) & 0xffffffff
+
+
+class LoadMeter(Meter):
+    def __init__(self, m4emu):
+        super().__init__(m4emu)
+        self.m.stub(REDRAW)
+
+    def frame(self, idle, tag=LOAD_TAG, words=10, magic=MAGIC):
+        """A frame from the DSP with the idle share in word 249; True when it asked for a repaint."""
+        self.m.log.clear()
+        self.m.u32(FRAME, magic)
+        self.m.u32(FRAME + 4, swapped(words))
+        self.m.u32(FRAME + 4 * LOAD_WORD, swapped((tag << 16) | (idle & 0xffff)))
+        self.m.call(CODE + self.sym['load_frame'], LINK, FRAME)
+        asked = self.m.calls(REDRAW)
+        assert all(regs[:2] == (1, 0) for regs in asked), 'list B alone, where the total is drawn'
+        return bool(asked)
+
+
+@pytest.fixture
+def load(m4emu, monkeypatch):
+    real = dsp_meter.dsp_meter_inc
+    monkeypatch.setattr(dsp_meter, 'dsp_meter_inc', lambda profile=dsp_meter.STOMP, load=False: real(profile, load=True))
+    m = LoadMeter(m4emu)
+    blocks(m, 2345)
+    return m
+
+
+def test_without_a_reading_the_total_is_the_declared_one(load):
+    assert load.paint().total() == '23/75'
+
+
+def test_the_total_is_100_less_the_idle_share(load):
+    load.frame(61)
+    assert load.paint().total() == '39%'
+    load.frame(5)
+    assert load.paint().total() == '95%'
+
+
+@pytest.mark.parametrize('idle, total', [(0, '100%'), (100, '0%'), (101, '0%'), (0xfffe, '0%')])
+def test_an_idle_share_out_of_range_is_no_load(load, idle, total):
+    load.frame(idle)
+    assert load.paint().total() == total
+
+
+@pytest.mark.parametrize('kw', [dict(tag=0x0f5a), dict(words=LOAD_WORD - 1), dict(magic=0x12345678)])
+def test_a_frame_that_does_not_carry_the_load_is_left(load, kw):
+    load.frame(61)
+    load.frame(7, **kw)
+    assert load.paint().total() == '39%'
+
+
+def test_a_repaint_is_asked_only_while_the_screen_shows_another_reading(load):
+    assert not load.frame(61), 'no total drawn yet'
+    load.paint()
+    assert not load.frame(61), 'the screen shows this reading'
+    assert load.frame(60), 'another reading'
+    assert not any(load.frame(60 - k) for k in range(1, LOAD_HOLD + 1)), 'held after an ask'
+    assert not load.frame(30), 'asked once already for this paint'
+    assert load.paint().total() == '70%', 'the last reading, though no repaint was asked for it'
+    assert load.frame(29)
+
+
+def test_the_small_total_draws_the_per_cent_glyph(load):
+    load.settings[TOTAL] = T_SMALL
+    load.frame(61)
+    cells = load.paint().texts(WHITE)
+    assert len(cells) == 1 and len(cells[0][0]) == 3 and cells[0][0][:2] == '39'
+
+
+FLAG_B, FLAG_A = 0x281f3728, 0x281f371c         # the paint lists' flags the UI loop reads and clears
+REDRAW_LOCK, REDRAW_UNLOCK, REDRAW_SIGNAL = 0x28e249a0, 0x28e24a30, 0x28e24960
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('had_b', [0, 1])
+@pytest.mark.parametrize('had_a', [0, 1])
+def test_the_stock_repaint_request_ors_its_arguments_into_the_flags(m4emu, had_b, had_a):
+    """The stock 0x28db8508 run in unicorn: load_frame's (1, 0) sets list B's flag and leaves list A's as it was, so it drops no
+    repaint of list A already asked for; (0, 0) changes neither."""
+    e0 = stock_e0()
+    read = reader(e0)
+    assert read(REDRAW + 0x12, 2) == bytes.fromhex('1d43') and read(REDRAW + 0x20, 2) == bytes.fromhex('1443')   # orrs r5, r3; orrs r4, r2
+    assert struct.unpack('<2I', read(REDRAW + 0x40, 8)) == (FLAG_B, FLAG_A)
+    hdr, poff, slen, va, _ = pa._parse_e0_segments(e0)[6]
+    m = m4emu.M4(e0[poff:poff + slen], va)
+    for fn in (REDRAW_LOCK, REDRAW_UNLOCK, REDRAW_SIGNAL):
+        m.stub(fn)
+    for b, a in ((0, 0), (1, 0)):
+        m.u8(FLAG_B, had_b), m.u8(FLAG_A, had_a)
+        m.call(REDRAW, b, a)
+        assert (m.read(FLAG_B, 1)[0], m.read(FLAG_A, 1)[0]) == (had_b | b, had_a)
+
+
+@pytest.mark.firmware
+def test_build_takes_the_dsp_frames_only_with_the_load_meter():
+    on = {dsp_meter.FLAG: '1', 'HX_OVERLOAD_GUARD': '1'}
+    plain, _ = built(on)
+    meter, _ = built(on | {dsp_meter.LOAD_FLAG: '1'})
+    assert plain != meter

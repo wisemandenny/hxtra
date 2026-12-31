@@ -4,13 +4,18 @@ the model browser shows each listed model's share between its icon and name.
 Global Settings > DSP Usage Display: Model Browser and Edit Blocks (On, Off) turn the numbers on or off in the model browser and
 the Edit view's blocks; Total (Small, Large, Off) the corner's
 used/75: Small, the default, draws it in the meter's 3x5 digits at 2x, Large in the title's font, as before these settings,
-Off not at all, leaving the corner to the title."""
+Off not at all, leaving the corner to the title.
+
+HX_LOAD_METER=1 (build.py only; HX Stomp, with HX_OVERLOAD_GUARD=1, whose DSP code sends it): that total is the DSP's real load
+in per cent, as 39%, in place of used/75."""
 import types
 
 import patch_menu as pm
-from features import Setting
+from features import Input, Setting, gr
 
 FLAG = 'HX_DSP_METER'
+LOAD_FLAG = 'HX_LOAD_METER'
+INPUTS = (Input(LOAD_FLAG),)
 TITLE = 'DSP Usage Display'
 XL_PORTED = True
 SETTINGS = (
@@ -49,9 +54,10 @@ XL = types.SimpleNamespace(dsp_ptr=0x2844c5e8, dsp_lock=0x28e0db89, dsp_unlock=0
 XL_EDIT_PANEL, XL_BROWSER_PANEL = 1, 3
 
 
-def dsp_meter_inc(profile=STOMP):
+def dsp_meter_inc(profile=STOMP, load=False):
+    """dsp_meter.inc; load: the corner's total is the DSP's real load (HX Stomp)."""
     return ''.join(f'.equ {name}, {value:#x}\n' for name, value in (
-        ('DSP_XL', int(profile is XL)), ('DSP_PANEL', getattr(profile, 'panel', 0)),
+        ('DSP_XL', int(profile is XL)), ('DSP_LOAD', int(load)), ('REDRAW', gr.STOMP.redraw), ('DSP_PANEL', getattr(profile, 'panel', 0)),
         ('EDIT_PANEL', XL_EDIT_PANEL), ('BROWSER_PANEL', XL_BROWSER_PANEL),
         ('DSP_PTR', profile.dsp_ptr), ('DSP_LOCK', profile.dsp_lock), ('DSP_UNLOCK', profile.dsp_unlock),
         ('SLOT_MODEL', profile.slot_model), ('WIDGET_LOCK', profile.widget_lock), ('WIDGET_UNLOCK', profile.widget_unlock),
@@ -64,7 +70,8 @@ def dsp_meter_inc(profile=STOMP):
 
 def apply(p):
     profile = XL if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base else STOMP
-    m = p.module('src/m4/dsp_meter.s', inc={'dsp_meter.inc': dsp_meter_inc(profile)})
+    load = profile is STOMP and bool(p.input(LOAD_FLAG))
+    m = p.module('src/m4/dsp_meter.s', inc={'dsp_meter.inc': dsp_meter_inc(profile, load)})
     if profile is XL:
         p.chain_ptr(XL_EDIT_PAINT_LIT, XL_EDIT_PAINT, after=m['dsp_paint_xl'])
         p.chain_ptr(profile.browser_paint_lit, profile.browser_paint, after=m['dsp_browser'])
@@ -72,6 +79,9 @@ def apply(p):
         p.put(profile.names_x, profile.names_x_labelled, 'the XL model browser name list\'s x')
         return
     p.chain_ptr(EDIT_PAINT_LIT, EDIT_PAINT, after=m['dsp_paint'])
+    if load:
+        p.expect(gr.STOMP.redraw & ~1, bytes.fromhex('70b5 0e4e 0546'), 'the repaint request')
+        p.chain_ptr(gr.RX_CB_LIT, gr.RX_CB, before=m['load_frame'])
     p.chain_ptr(BROWSER_PAINT_LIT, BROWSER_PAINT, after=m['dsp_browser'])
     p.expect(NAMES_X, NAMES_X_STOCK, 'the model browser name list\'s x')
     p.put(NAMES_X, NAMES_X_LABELLED, 'the model browser name list\'s x')

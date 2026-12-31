@@ -33,7 +33,8 @@ Steps:
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mode and Mix on the mono distortions, and tools/patch_autogain.py:
        Global Setting Auto-Gain's DSP code;
      with HX_IO_METER=1 (HX Stomp only), tools/patch_iometer.py: the I/O meters' DSP code;
-     with HX_OVERLOAD_GUARD=1, tools/patch_overload.py: Overload Guard's DSP code;
+     with HX_OVERLOAD_GUARD=1, tools/patch_overload.py: Overload Guard's DSP code (with HX_LOAD_METER=1, HX Stomp only,
+     the DSP's load for the DSP meter's total too);
      with HX_GR=1, tools/patch_comp.py: the GR meter's compressor knobs and DSP code;
      with HX_DIST_XOVER=1, last, tools/e4_compact.py: Entry 4 without dead copies, and the space each limited part uses)
   4. tools/l6ia_verify.py: every checksum of the result
@@ -101,6 +102,10 @@ def main():
     print(f"stock firmware: {unit.replace('_', ' ')} 3.80.0")
     if unit != "HX_Stomp" and os.environ.pop("HX_IO_METER", None):
         print("HX_IO_METER: the I/O meters are HX Stomp only, left out")
+    if os.environ.get("HX_LOAD_METER") and not (unit == "HX_Stomp" and os.environ.get("HX_DSP_METER")
+                                                and os.environ.get("HX_OVERLOAD_GUARD")):
+        # its DSP side is in the overload guard's code, its M4 side in the DSP meter
+        sys.exit("build.py: HX_LOAD_METER is HX Stomp only and needs HX_DSP_METER=1 and HX_OVERLOAD_GUARD=1")
     splash = os.path.abspath(argv[argv.index("--splash") + 1]) if "--splash" in argv else None
     splash_text = argv[argv.index("--splash-text") + 1] if "--splash-text" in argv else None
     splash_fit = argv[argv.index("--splash-fit") + 1] if "--splash-fit" in argv else "fill"

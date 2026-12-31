@@ -40,8 +40,19 @@
 .equ NET_BITS,   9                      // NET is 512: of the blocks with somebody waiting and nothing held, one in NET goes
 .equ NET_AT,     4                      // EMUCLK's bits NET_AT.. are read: a wait ends on a cycle that differs block by block
 .equ IRPTEN,     0x1000                 // MODE1: interrupts on
+//{LM
+// HX_LOAD_METER=1 (tools/patch_overload.py leaves these lines out without it): once in LEVERY blocks the DSP's idle share goes in
+// word LWORD of both outgoing frames, for the DSP meter's total (src/m4/dsp_meter.s).
+.equ IDLE,       0xc2fd5                // the stock load word: the idle task's share of the DSP's time in per cent, a float
+.equ LWORD,      249                    // the frame word it goes in: the GR meter has 200, 216..218, 250, 251, the I/O meters 219..224
+.equ LTAG,       0x10AD0000             // word LWORD: LTAG | that share as an integer
+.equ LEVERY,     64                     // blocks between two writes: 21 ms
+//}LM
 
 .section dm AY_DM_BASE
+//{LM
+AY_C:   .space 1                        // blocks until the load is written again
+//}LM
 AY_T:   .space 1                        // EMUCLK when the wait began
 AY_L:   .space 1                        // and when the last one ended
 AY_F:   .space 1                        // DM(WORKER_Q) when the wait began
@@ -50,6 +61,18 @@ AY_N:   .space 1                        // blocks dropped
 AY_M:   .space 1                        // the most free receive buffers seen
 
 .section pm AY_PM_BASE
+//{LM
+ay_load:                                // the frame at R1: word LWORD = R0, unless its payload reaches it; uses R2, R4, I4
+    I4 = R1;
+    R2 = DM(1, I4);
+    R2 = FEXT R2 BY 0:16;
+    R4 = LWORD - 2;
+    COMP(R2, R4);
+    IF GT RTS;
+    DM(LWORD, I4) = R0;
+    RTS;
+
+//}LM
 ay_wait:
     R0 = EMUCLK;
     DM(AY_T) = R0;
@@ -59,6 +82,34 @@ ay_wait:
     CJUMP WAIT (DB);
     DM(I7, M7) = R2;
     DM(I7, M7) = PC;
+//{LM
+    R1 = DM(AY_C);
+    R1 = R1 - 1;
+    DM(AY_C) = R1;
+    IF GT JUMP ay_go;                   // all but one block in LEVERY go straight on
+    R1 = LEVERY;
+    DM(AY_C) = R1;
+    R1 = DM(FRAME0);
+    R1 = PASS R1;
+    IF EQ JUMP ay_go;                   // no link yet
+    F0 = DM(IDLE);
+    R0 = FIX F0;
+    R0 = FEXT R0 BY 0:16;
+    R2 = DM(AY_B);
+    R2 = PASS R2;
+    IF LE R0 = R0 - R0;                 // the bucket spent: the idle task may not have run since, and its word be old: 100% load
+    R2 = LTAG;
+    R0 = R0 OR R2;
+    R8 = MODE1;
+    BIT CLR MODE1 IRPTEN;               // no refill between the length check and the write
+    NOP;
+    CALL ay_load;
+    R2 = DM(FRAME_STEP);
+    R1 = R1 + R2;
+    CALL ay_load;
+    MODE1 = R8;
+ay_go:
+//}LM
     R0 = EMUCLK;
     R1 = DM(AY_T);
     R2 = DM(AY_L);

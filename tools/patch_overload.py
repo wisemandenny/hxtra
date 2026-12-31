@@ -10,6 +10,7 @@ calls it in place of the stock wait 0x8eaf4. Nothing else enters it, so it may r
 import argparse
 import hashlib
 import os
+import re
 
 import block3
 import nam_multi
@@ -18,6 +19,7 @@ import visa_dis
 
 ASM = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sharc', 'overload_guard.asm')
 FLAG = 'HX_OVERLOAD_GUARD'
+METER = 'HX_LOAD_METER'                # the DSP meter's total as the DSP's real load: its lines of the source
 HOOK = 0x1763a8                         # the audio task's CJUMP 0x8eaf4 (DB) at VISA 0x1763a7: its target's two parcels
 HOOK_STOCK = (0x0008, 0xeaf4)
 # (VISA short-word address, parcels, SHA-256): the audio task's loop around its wait, hook included, in the stock file
@@ -27,17 +29,21 @@ WAIT = (0x8eaf4, 33, 'e02dac0bc85d36c7979ff0e97658b5d964a4224ff70f7f52fdebe6e84d
 WORD, TAG = 252, 0x0F5A                 # the frame word it writes, and that word's high half (src/m4/overload_guard.s)
 
 
-def asm_src(dm, pm):
-    return open(ASM).read().replace('AY_DM_BASE', f'{dm:#x}').replace('AY_PM_BASE', f'{pm:#x}')
+def asm_src(dm, pm, meter=None):
+    """meter: with the lines between //{LM and //}LM, the load meter's; left out, as HX_LOAD_METER says."""
+    src = open(ASM).read()
+    if not (os.environ.get(METER) if meter is None else meter):
+        src = re.sub(r'//\{LM\n.*?//\}LM\n', '', src, flags=re.S)
+    return src.replace('AY_DM_BASE', f'{dm:#x}').replace('AY_PM_BASE', f'{pm:#x}')
 
 
-def assembled(dm, pm):
-    return pa.sasm.assemble(asm_src(dm, pm), 'overload_guard.asm')
+def assembled(dm, pm, meter=None):
+    return pa.sasm.assemble(asm_src(dm, pm, meter), 'overload_guard.asm')
 
 
-def dsp_size():
+def dsp_size(meter=None):
     """(data words, instructions) of overload_guard.asm."""
-    secs, _ = assembled(nam_multi.B3, nam_multi.NW3)
+    secs, _ = assembled(nam_multi.B3, nam_multi.NW3, meter)
     return tuple(sum(len(s.words) for s in secs if s.kind == k) for k in ('dm', 'pm'))
 
 

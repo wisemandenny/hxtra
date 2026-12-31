@@ -149,6 +149,20 @@ def test_slots_count_entry2_as_well(monkeypatch):
         block3.slots(env_of(['HX_CLICK', 'HX_FX_GATE']))
 
 
+def test_the_load_meter_counts_beside_the_guard():
+    guard, meter = 'HX_OVERLOAD_GUARD', ('HX_LOAD_METER',)
+    assert block3.options({}) == () and block3.options({'HX_LOAD_METER': '1'}) == meter
+    n_dm, n_pm = block3.size(guard)
+    assert block3.size(guard, option=True) == (n_dm + 1, n_pm + 33) and block3.cost(guard, opts=meter) > block3.cost(guard)
+    assert block3.entry2(2, [guard], meter) == block3.entry2(2, [guard]) + block3.ENTRY2_LOAD_METER
+    assert block3.entry2(2, ['HX_FX_GATE'], meter) == block3.entry2(2, ['HX_FX_GATE']), 'nothing without the guard'
+    env = env_of([guard, 'HX_IO_METER'], 2) | {'HX_LOAD_METER': '1'}
+    (dm, pm), io = block3.place(guard, env), ranges('HX_IO_METER', env)
+    n_dm, n_pm = block3.size(guard, option=True)
+    assert dm >= block3.room(2)[0] and block3.nw(pm + n_pm + (n_pm & 1)) <= block3.room(2)[1]
+    assert block3.nw(pm + n_pm + (n_pm & 1)) <= io[0][0], 'the longer guard goes under the I/O meters'
+
+
 def test_slots_set_is_checked():
     assert block3.slots(env_of(EVERY, 0)) == 0
     with pytest.raises(SystemExit, match='HX_NAM_SLOTS is one of 3, 2, 1, 0'):
@@ -249,6 +263,30 @@ def test_slots_build(tmp_path, flags):
 
 ENTRY2_LEFT = 16            # the worst case's room: a change that takes some of it changes this on purpose
 WORST = (1, ['HX_GATE_SC', 'HX_HOLD_SUSTAIN', 'HX_DIST_XOVER', 'HX_OVERLOAD_GUARD', 'HX_DI_BLEND'])
+
+
+@pytest.mark.firmware
+def test_entry2_build_with_the_load_meter(tmp_path):
+    flags = 'HX_NAM_SLOTS=0 HX_OVERLOAD_GUARD HX_DSP_METER HX_LOAD_METER'
+    _, out = build(tmp_path, flags)
+    got = entry2_of(out, flags)[0]
+    want = block3.entry2(0, ['HX_OVERLOAD_GUARD'], ('HX_LOAD_METER',))
+    assert got == want, f'Entry 2 is {got} bytes, block3.entry2 says {want}: update block3.ENTRY2_LOAD_METER'
+
+
+@pytest.mark.parametrize('flags', ['HX_LOAD_METER', 'HX_LOAD_METER HX_DSP_METER', 'HX_LOAD_METER HX_OVERLOAD_GUARD'])
+def test_build_py_refuses_a_load_meter_with_a_side_missing(tmp_path, flags):
+    import os
+    import subprocess
+    import sys
+    stock = os.environ.get('HX_STOMP_HXF')
+    if not stock:
+        pytest.skip('HX_STOMP_HXF is not set')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('HX_') or k == 'HX_STOMP_HXF'}
+    env.update((f, '1') for f in flags.split())
+    r = subprocess.run([sys.executable, str(ROOT / 'build.py'), stock, '--work', str(tmp_path)], capture_output=True, text=True,
+                       cwd=ROOT, env=env)
+    assert r.returncode != 0 and 'needs HX_DSP_METER=1 and HX_OVERLOAD_GUARD=1' in r.stderr
 
 
 def test_entry2_has_every_features_bytes():
