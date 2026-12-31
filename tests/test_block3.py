@@ -64,7 +64,7 @@ def test_room_ends_at_an_even_instruction():
 
 
 def test_costs_are_whole_instruction_pairs():
-    assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 339, 'HX_GR': 732, 'HX_USB_MONITOR': 375,
+    assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 351, 'HX_GR': 732, 'HX_USB_MONITOR': 375,
                                                         'HX_GATE_SC': 249, 'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 570,
                                                         'HX_HOLD_SUSTAIN': 6441, 'HX_DIST_XOVER': 147, 'HX_DI_BLEND': 306,
                                                         'HX_IO_METER': 363, 'HX_OVERLOAD_GUARD': 135}
@@ -108,8 +108,8 @@ def test_features_pack_down_from_the_top_in_order():
 def test_a_feature_keeps_its_place_whatever_comes_after_it():
     # the Metronome's kernel and the gate where #105 put them: under NAM's cold code, beside two slots (three no longer hold both)
     env = env_of(['HX_CLICK', 'HX_FX_GATE'], 2)
-    assert block3.place('HX_CLICK', env)[1] == 0xe5386 and block3.place('HX_FX_GATE', env) == (0xe7bf7, 0xe52d6)
-    assert block3.place('HX_FX_GATE', env | {'HX_GR': '1'}) == (0xe7bf7, 0xe52d6)
+    assert block3.place('HX_CLICK', env)[1] == 0xe5386 and block3.place('HX_FX_GATE', env) == (0xe7beb, 0xe52ce)
+    assert block3.place('HX_FX_GATE', env | {'HX_GR': '1'}) == (0xe7beb, 0xe52ce)
 
 
 # fits Block 3 beside 1 NAM slot but not Entry 2
@@ -196,13 +196,13 @@ def test_build_py_kernel_takes_the_slot_count():
 # ---- whole builds with each slot count, pinned as tests/test_firmware.py pins the default one
 
 SLOTS_BUILT_MD5 = {
-    'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': 'a3a476c8c1ecfdecdaf9485679abf6e8',
-    'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': 'fd630d7e6ccaf1fee32d972ca523327d',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
-    'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': '594dc2e04e32178459d127e09de9ce28',               # no add-model before patch_comp: its strings grow at the tail
+    'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': 'e5089d70dd6c293b2e4be596e7151d70',
+    'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': '73f5670e8525301088a0ff4b6f707d64',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
+    'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': 'c9d7b4a6abe355cbff9774d43ede9d0e',               # no add-model before patch_comp: its strings grow at the tail
     'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '3fc19b0e384b5cb8e2fb23576399c901',
-    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': '9442e54d548cb219adaadc10c4ba428e',      # patch_sidechain.py's strings, after patch_gate.py's
+    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': 'c60e18c63ca26642260fc05038bb8a75',      # patch_sidechain.py's strings, after patch_gate.py's
     # the page's default with the two DSP features every HX Stomp page build carries
-    'HX_NAM_SLOTS=2 HX_GR HX_CLICK HX_FX_GATE HX_USB_MONITOR HX_IO_METER HX_OVERLOAD_GUARD': '1d3390e6233240eb4a29d90e619c5793',
+    'HX_NAM_SLOTS=2 HX_GR HX_CLICK HX_FX_GATE HX_USB_MONITOR HX_IO_METER HX_OVERLOAD_GUARD': '264685d44a34e3a5a87b0f1f2f772dce',
 }
 
 
@@ -286,7 +286,7 @@ def test_resource_limits_states_entry2s_room():
 # each feature alone (with no NAM, the quickest build: its bytes are the same beside any slot count), every feature but
 # Distortion Mix, DI Blend, the I/O meters and the overload guard beside 2 slots (with the guard 88 words more Block 3 than 2
 # slots leave), every one but the I/O meters and the overload guard beside 1, the I/O meters and the guard beside every other but
-# the Phones block at 1 (with it they need 704 B more), and the worst case
+# the Phones block at 1 (with it they need 752 B more), and the worst case
 ENTRY2_BUILDS = ([f'HX_NAM_SLOTS=0 {f}' for f in EVERY]
                  + [f'HX_NAM_SLOTS=2 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_DIST_XOVER", "HX_DI_BLEND", "HX_IO_METER", "HX_OVERLOAD_GUARD"))}']
                  + [f'HX_NAM_SLOTS=1 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_IO_METER", "HX_OVERLOAD_GUARD"))}']
