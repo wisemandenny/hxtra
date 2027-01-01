@@ -43,7 +43,7 @@ To add features, set their switches (the [features page](https://wisemandenny.gi
 | [DSP Usage Display](https://wisemandenny.github.io/hxtra/web/features.html#dsp-usage-display) | `HX_DSP_METER=1` |
 | [I/O Meters](https://wisemandenny.github.io/hxtra/web/features.html#io-meters) | `HX_IO_METER=1` |
 | [Breathing Line](https://wisemandenny.github.io/hxtra/web/features.html#breathing-line) | `HX_BREATHING_LINE=1` |
-| [More Snapshots (4-6)](https://wisemandenny.github.io/hxtra/web/features.html#more-snapshots) | `HX_MORE_SNAPSHOTS=1` |
+| [More Snapshots (4-9)](https://wisemandenny.github.io/hxtra/web/features.html#more-snapshots) | `HX_MORE_SNAPSHOTS=1` |
 | [TAP LED Color](https://wisemandenny.github.io/hxtra/web/features.html#tap-led-color) | `HX_TAP_COLOR=1` |
 | [Preset Mode LED Color](https://wisemandenny.github.io/hxtra/web/features.html#preset-led-color) | `HX_PRESET_COLOR=1` |
 | [Label Color](research/features/label-color.md) | `HX_LABEL_COLOR=1` |

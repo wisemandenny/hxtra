@@ -16,7 +16,7 @@ COMMANDS = (   # (command, the feature using it or None, what it does)
     (0x36, 'editor_extras', "what a USB editor may set: 0x19 takes HXtra's settings (src/m4/editor_extras.s; HX Stomp only)"),
     (0x51, 'usb_input', 'UI events from the host into the key queue, as the controls give them (src/m4/usb_input.s)'),
     (0x52, 'screen_mirror', 'the frame on the LCD, run-length coded (src/m4/screen_mirror.s)'),
-    (0x65, 'more_snapshots', 'the snapshot banks: read, select 0..5, rename, colour (src/m4/more_snapshots.s; HX Stomp only)'),
+    (0x65, 'more_snapshots', 'the snapshot banks: read, select 0..8, rename, colour (src/m4/more_snapshots.s; HX Stomp only)'),
 )
 
 

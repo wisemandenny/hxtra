@@ -25,11 +25,12 @@ Protocol (as seen from the host and checked on the unit):
           10 * path + slot + 1 on the Stomp)
      0x51 UI events <8 bytes each> (HXtra builds with HX_USB_INPUT=1: tools/hx_input.py)
      0x65 snapshot banks (HXtra builds with HX_MORE_SNAPSHOTS=1): params nil -> {0: bank B exists,
-          1: live bank 0/1, 2: current snapshot 0..5, 3: [6 names, "" unnamed], 4: [6 colours, 0 the
-          default]}; {0x5c: n 0..5} selects n as MIDI CC 69 n does; {0x5c: n, 0x6d: name} renames it
-          (10 characters kept, "" back to the default); {0x5c: n, 0x5d: colour 0..11} sets its
-          colour; name and colour may go together (docs/research/features/more-snapshots.md). A build
-          whose key 4 is not a list with a colour for each name ignores 0x5d and selects n: read first.
+          1: live bank 0..2, 2: current snapshot 0..8, 3: [9 names, "" unnamed], 4: [9 colours, 0 the
+          default], 5: bank C exists}; {0x5c: n 0..8} selects n as MIDI CC 69 does; {0x5c: n, 0x6d:
+          name} renames it (10 characters kept, "" back to the default); {0x5c: n, 0x5d: colour
+          0..11} sets its colour; name and colour may go together
+          (docs/research/features/more-snapshots.md). A build whose key 4 is not a list with a colour
+          for each name ignores 0x5d and selects n: read first.
   Librarian (service 2): 0x01 preset list {0x6b: setlist}.
   Nothing here saves to the unit's storage (HX Edit's "save" is a separate command that
   this tool does not send).
@@ -61,7 +62,7 @@ Examples:
   hx_ctl.py select 3                    # preset 3 (0-based) of the current setlist, via USB
   hx_ctl.py select 3 --midi             # same with a USB-MIDI Program Change
   hx_ctl.py presets
-  hx_ctl.py snap-bank                   # the snapshot banks and the six names (HX_MORE_SNAPSHOTS builds)
+  hx_ctl.py snap-bank                   # the snapshot banks and the nine names (HX_MORE_SNAPSHOTS builds)
   hx_ctl.py snap-select 3               # snapshot 4 (0-based 3), making bank B if the preset has none
   hx_ctl.py snap-rename 3 Solo          # rename snapshot 4
   hx_ctl.py snap-colour 3 2             # snapshot 4 in colour 2
@@ -1048,20 +1049,21 @@ class HxCtl:
 
     @staticmethod
     def _banks(r):
-        return dict(has_bank_b=bool(r[0]), live_bank=r[1], current=r[2], names=[clean_name(n) for n in r[3]],
+        return dict(has_bank_b=bool(r[0]), has_bank_c=bool(r.get(5)), live_bank=r[1], current=r[2],
+                    names=[clean_name(n) for n in r[3]],
                     colours=list(r[4]) if isinstance(r.get(4), (list, tuple)) and len(r[4]) == len(r[3]) else None)
 
     def snap_banks(self):
-        """HX_MORE_SNAPSHOTS builds: {has_bank_b, live_bank 0 A / 1 B, current 0..5, names: 6, '' unnamed,
+        """HX_MORE_SNAPSHOTS builds: {has_bank_b, has_bank_c, live_bank 0 A / 1 B / 2 C, current 0..8, names: 9, '' unnamed,
         colours: one for each name, 0 the default (None from a build that gives no such list)}."""
         return self._banks(self.ed.request(CMD_SNAP_BANKS, None))
 
     def snap_select(self, n):
-        """HX_MORE_SNAPSHOTS builds: select snapshot 0..5 as MIDI CC 69 n does (a flip, making bank B, if n is in the other bank)."""
+        """HX_MORE_SNAPSHOTS builds: select snapshot 0..8 as MIDI CC 69 does (a cross, making its bank, if n is in another bank)."""
         return self._banks(self.ed.request(CMD_SNAP_BANKS, {K_SNAPSHOT: n}))
 
     def snap_rename(self, n, name):
-        """HX_MORE_SNAPSHOTS builds: rename snapshot 0..5 (10 characters kept; '' back to the default)."""
+        """HX_MORE_SNAPSHOTS builds: rename snapshot 0..8 (10 characters kept; '' back to the default)."""
         return self._banks(self.ed.request(CMD_SNAP_BANKS, {K_SNAPSHOT: n, K_NAME: name[:10]}))
 
     def snap_colour(self, n, colour):
@@ -1192,13 +1194,13 @@ def main(argv=None):
     sp = sub.add_parser('presets', help='list preset names of the current or given setlist')
     sp.add_argument('--setlist', type=int)
     sp.add_argument('--raw', action='store_true')
-    sub.add_parser('snap-bank', help='HX_MORE_SNAPSHOTS builds: the snapshot banks and the six names')
-    sp = sub.add_parser('snap-select', help='HX_MORE_SNAPSHOTS builds: select snapshot N (0-based, 0..5)')
+    sub.add_parser('snap-bank', help='HX_MORE_SNAPSHOTS builds: the snapshot banks and the nine names')
+    sp = sub.add_parser('snap-select', help='HX_MORE_SNAPSHOTS builds: select snapshot N (0-based, 0..8)')
     sp.add_argument('n', type=int)
-    sp = sub.add_parser('snap-rename', help='HX_MORE_SNAPSHOTS builds: rename snapshot N (0-based, 0..5; "" for the default)')
+    sp = sub.add_parser('snap-rename', help='HX_MORE_SNAPSHOTS builds: rename snapshot N (0-based, 0..8; "" for the default)')
     sp.add_argument('n', type=int)
     sp.add_argument('name')
-    sp = sub.add_parser('snap-colour', help='HX_MORE_SNAPSHOTS builds: set the colour (0..11, 0 the default) of snapshot N (0-based, 0..5)')
+    sp = sub.add_parser('snap-colour', help='HX_MORE_SNAPSHOTS builds: set the colour (0..11, 0 the default) of snapshot N (0-based, 0..8)')
     sp.add_argument('n', type=int)
     sp.add_argument('colour', type=int)
     sp = sub.add_parser('get-preset', help='dump the edit buffer as JSON (and optionally the raw blob)')
@@ -1327,8 +1329,8 @@ def _run(args):
                 b = hx.snap_colour(args.n, args.colour)
             else:
                 b = hx.snap_banks()
-            print('bank B: %s, live bank: %s, current: snapshot %d' % ('yes' if b['has_bank_b'] else 'no',
-                                                                    'AB'[b['live_bank']], b['current'] + 1))
+            print('bank B: %s, bank C: %s, live bank: %s, current: snapshot %d' % (
+                'yes' if b['has_bank_b'] else 'no', 'yes' if b['has_bank_c'] else 'no', 'ABC'[b['live_bank']], b['current'] + 1))
             for i, name in enumerate(b['names']):
                 colour = '' if b['colours'] is None else 'colour %2d  ' % b['colours'][i]
                 print('%s %d  %s%s' % ('*' if i == b['current'] else ' ', i + 1, colour, name))

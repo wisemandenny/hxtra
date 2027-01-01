@@ -13,7 +13,7 @@ In Stomp mode, a footswitch whose Command Center Snpsht command calls the snapsh
 
 - `cs_value` is called in place of the getter at those four reads (`p.own_call`). It returns the stock value unless the value is a snapshot (3 .. 2 + the unit's snapshot count) and the switch **calls the snapshot playing**: the live Press or Release, or the Press or Release of that slot's entry in any record of the live bank, equals the current snapshot + 3. In that case it returns the current snapshot, so stock draws it lit in its colour, with its name.
 - Nothing is written, and no lock is taken (byte reads only; a read during a bank swap can at worst show one stale frame). The count is capped at the record's room. A current index outside the records leaves the read stock.
-- Values are bank-relative, as with [More Snapshots](more-snapshots.md) (SNAP 1 selects 4 in 4–6), and only the live bank's records are read, so in bank B the switch follows 4–6 the same way [hypothesis: to check on the unit].
+- Values are bank-relative, as with [More Snapshots](more-snapshots.md) (SNAP 1 selects 4 in 4–6 and 7 in 7–9), and only the live bank's records are read, so in banks B and C the switch follows 4–6 and 7–9 the same way [hypothesis: to check on the unit].
 - [Footswitch View](footswitch-view.md) copies the Play view's label widgets, so its FS1–FS3 tiles follow the label.
 - On the HX Stomp, with Snapshot BankSel on Tap, a lit Snpsht switch no longer always means its press reselects the playing snapshot (and so flips the bank): a cycling switch lit on the playing snapshot still calls the next one.
 
