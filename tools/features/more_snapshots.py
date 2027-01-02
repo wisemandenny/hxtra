@@ -47,6 +47,9 @@ PARSE, PARSE_STOCK = 0x28de42c4, bytes.fromhex('2de9 f04f')     # the preset's s
 # ran (manager +0x9aa and +0x9ab, from 0x28d9baca); a preset saved in bank B crosses there once the whole load is done
 LOAD_CALL, LOAD = 0x28df2360, 0x28df2234
 PARSED_CALL, PARSED = 0x28deb86c, 0x28df3400
+# the literal the boot registers stock's listener of the pending on/off toggles from, and that listener (Thumb). It takes the
+# controllers' lock and then D; snaps_pending waits only for D, holding none of the others (tests/test_pending_bypass.py)
+PENDING_LIT, PENDING_LISTENER = 0x28d96d74, 0x28d9480d
 PENDING_SELECT_CALL = 0x28deb8a0
 # Set edit buffer (0x15, 0x28df03a8 -> 0x28df2038, which takes D around its one call of 0x28df1fa4 -> 0x28deb1f4, whose parser call
 # is the preset file engine's pk_buffer): a buffer that kept the bank B live goes back to it there, once the call returns
@@ -279,6 +282,8 @@ def apply(p):
     if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base:
         return apply_xl(p)
     m = p.module(MODULE, inc={'usb.inc': usb_commands.inc('more_snapshots')})
+    p.expect(PENDING_LIT, struct.pack('<I', PENDING_LISTENER), "the pending toggles' listener")
+    p.put(PENDING_LIT, struct.pack('<I', m['snaps_pending'] | 1), "the pending toggles' listener")
     p.chain_bl(REGISTER_ALL_CALL, REGISTER_ALL, after=m['snaps_usb_register'])
     p.own_call(FS_SELECT_CALL, SELECT, "the footswitch functions' call of select", m['snaps_select'])
     p.own_call(ACTION_SELECT_CALL, SELECT, "the snapshot action's call of select", m['snaps_action_select'])
