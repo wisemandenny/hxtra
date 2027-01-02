@@ -11,8 +11,7 @@ it), keeping what every
 module assembled to (keyed by m4asm.key: a module's .inc differs with the other features built). Then it builds each
 combination with build.py through those modules, as the page does, to pin its MD5, so a module missing fails here, not on
 the page. The page reads the room and the costs from "dsp", in Block 3 (words: "room", "cost") and in Entry 2 (bytes: "e2_room",
-"e2_cost"; a page that finds no "e2_room" counts Block 3 alone). XL releases use two NAM slots, with Real Names and the
-Hum Filter selectable. tools/release.py attaches each unit's cache to the GitHub release, and the Pages
+"e2_cost"; a page that finds no "e2_room" counts Block 3 alone). tools/release.py attaches each unit's cache to the GitHub release, and the Pages
 workflow publishes it next to the page; m4asm reads it when HX_M4_CACHE names it. A feature with WEB_WITH rides on another's
 box: "dsp" "with" lists it for the page's worker, and the box's cost counts it. A feature on several switches (a tuple FLAG) has
 no place on the page of its own: the combinations with any of its switches build it, so their modules hold its code. "less"
@@ -82,7 +81,6 @@ def web_always(unit=UNIT):
 
 
 def xl_dsp_choices(dsp):
-    """Split XL DSP features into fixed features and visible checkboxes."""
     optional = {switch(m) for m in features.load() if getattr(m, 'XL_OPTIONAL', False)}
     return [f for f in dsp if f not in optional], [f for f in dsp if f in optional]
 

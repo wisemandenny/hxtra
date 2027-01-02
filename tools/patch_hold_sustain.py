@@ -17,9 +17,6 @@ does it for HX_HOLD_SUSTAIN=1 builds). It adds:
   - the kernel src/sharc/hold_sustain.asm (Entry 2), in Block 3 where tools/block3.py places it, as the primitive's process
     function. Its data that is all zeros goes in as one zero-fill block, so its sections go through patch_amp's packers,
     not kit.patch_kernel's.
-Entry 3's string section goes back to its stock place (patch_comp.e3_add_strings) unless another standalone block follows.
-In that case add-model grows the tables in place at the tail. Moving them home too early can make later copies exceed
-the Entry 3 partition.
 """
 import argparse
 import os

@@ -1,4 +1,3 @@
-"""Run the mono Hum Filter's assembled instructions on the SHARC simulator."""
 import numpy as np
 import pytest
 
@@ -64,11 +63,9 @@ def test_four_second_profile_and_selective_filtering(mains):
     assert k.get('LEFT') == 0 and k.get('RESULT') == SYMS['READY']
     assert k.get('PROFILE') == profile
 
-    # 123.47 Hz is B2, only 3.47 Hz from the 60 Hz profile's second notch.
     play = sum(tone(hz, 1, amp) for hz, amp in zip(frequencies, (0.02, 0.02, 0.02, 0.1, 0.08)))
     y = k.run(play)
     assert k.get('RESULT') == SYMS['READY'] and k.get('PROFILE') == profile
-    # Fit the tones together so energy from B2 does not leak into the estimate.
     p = 2 * np.pi / FS * np.arange(len(y) // 2)[:, None] * frequencies
     basis = np.column_stack((np.cos(p), np.sin(p)))
     fitted = np.linalg.lstsq(basis, y[len(y) // 2:], rcond=None)[0]
@@ -78,7 +75,6 @@ def test_four_second_profile_and_selective_filtering(mains):
     assert magnitudes[3] == pytest.approx(0.1, rel=0.015)
     assert magnitudes[4] == pytest.approx(0.08, rel=0.10)
 
-    # After the hum decays, a fast attack remains close to dry on and across a block edge.
     k.run(np.zeros(FS))
     attack = np.zeros(B * 8)
     attack[B - 1] = 0.75
@@ -122,7 +118,7 @@ def test_invalid_capture_retrigger_and_no_learning_on_load(invalid):
     elif invalid == 'off-frequency':
         remaining = tone(82.41, 4)
     k.run(remaining[B:])
-    assert k.get('LEFT') == 0 and k.get('RESULT') == SYMS['NO_HUM']
+    assert k.get('LEFT') == 0 and k.get('RESULT') == SYMS['CAPTURE_REJECTED']
     x = tone(50, 0.1)
     assert np.array_equal(k.run(x), x.astype('f'))
     assert k.get('PROFILE') == 0

@@ -59,7 +59,6 @@ def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, asm, a
     new_e4, blob, comp = kit.add_model_entry4(e4, hm['blob_index'], params, prim[0], INSTANCE, fx=True)
     log(f"[+] Entry 4: {display} blob {blob} on composite {comp:#x} (primitive {prim[0]:#06x})")
     new_e3, model_id, _ = kit.add_model_entry3(e3, src, name, display, blob, params, drop_meta=kit.FX_MODEL_META_DROP)
-    # The last add-model moves the tables home before the knob patches use them.
     if home:
         tail_size, tail_view = len(new_e3), pc.models_view(kit.parse_entry3_full(new_e3))
         new_e3 = pc.e3_add_strings(new_e3, (), home=True)[0]

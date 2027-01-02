@@ -11,17 +11,17 @@
 .equ PROFILE,    25
 .equ RESULT,     26
 .equ TOTAL,      27
-.equ BANDS,      28                 // 3 x (integrator 1, integrator 2, capture energy)
+.equ BANDS,      28
 .equ SAVE,       40
 .equ HALF_CALLS, 6000
 .equ CALLS,      12000
 .equ IDLE,       0
 .equ LEARNING,   1
 .equ READY,      2
-.equ NO_HUM,     3                  // idle, with the last capture explicitly rejected
+.equ CAPTURE_REJECTED, 3
 .equ INV_BLOCK,  0x3d800000
-.equ MIN_POWER,  0x3727c5ac         // power sum equivalent to -88 dBFS RMS over 6000 blocks
-.equ FRACTION,   0x3d4ccccd         // at least 5% of the input power, in each half
+.equ MIN_POWER,  0x3727c5ac
+.equ FRACTION,   0x3d4ccccd
 .equ PEYEN,      0x200000
 .equ BDCST9,     0x400000
 
@@ -83,7 +83,7 @@ hum_read_learn:
     R2 = DM(SEEN, I0);
     R2 = PASS R2;
     IF NE JUMP hum_knobs;
-    DM(LAST_LEARN, I0) = R1;         // never learn just because a preset loaded with Learn on
+    DM(LAST_LEARN, I0) = R1;
     DM(LAST_MAINS, I0) = R0;
     R2 = 1;
     DM(SEEN, I0) = R2;
@@ -143,7 +143,6 @@ hum_apply:
     F2 = DM(1, I6);
     LCNTR = 16, DO hum_sample UNTIL LCE;
       R0 = DM(0, I5);
-      // Topology-preserving state-variable bandpass, with unity response at its center.
       F3 = F0 - F2;
       F8 = F4 * F1;
       F9 = F5 * F3;
@@ -157,7 +156,6 @@ hum_apply:
       F2 = F2 + F9;
       F10 = F7 * F8;
       F11 = F0 - F10;
-      // Preserve the original word, including signed zero, at Amount 0.
       R13 = PASS R13;
       IF NE R0 = R11;
 hum_sample: DM(I5, 1) = R0;
@@ -219,7 +217,6 @@ hum_energy: DM(I6, 1) = F11;
     IF NE JUMP hum_out;
     CALL hum_mask;
     DM(FIRST, I0) = R0;
-    // Keep the capture filters warm across the midpoint, but start new energy sums.
     R0 = 0;
     DM(TOTAL, I0) = R0;
     DM(BANDS + 2, I0) = R0;
@@ -231,7 +228,7 @@ hum_finish:
     R1 = DM(FIRST, I0);
     R0 = R0 AND R1;
     DM(PROFILE, I0) = R0;
-    R1 = NO_HUM;
+    R1 = CAPTURE_REJECTED;
     IF EQ JUMP hum_result;
     R1 = READY;
 hum_result:

@@ -22,7 +22,7 @@ For a new capture, turn **Learn** off and back on. The new capture discards the 
 
 ## What the block filters
 
-The block measures energy at the selected mains frequency and its second and third harmonics. A band qualifies only if it contains enough absolute energy and at least 5% of the input power in both two-second halves. Silence and hum below the detection threshold leave the block dry.
+The block measures energy at the selected mains frequency and its second and third harmonics. A band qualifies only if it contains enough absolute energy and more than 5% of the input power in both two-second halves. Silence and hum below the detection threshold leave the block dry.
 
 The accepted bands stay fixed while you play. Each band uses a notch about 3 Hz wide at full **Amount**. The block does not estimate mains frequency or track drift. Suppression falls off as the hum moves away from the selected frequency. It is not a crackle remover.
 

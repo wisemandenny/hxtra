@@ -1,4 +1,3 @@
-"""Check the Hum Filter model, controls, and boot-stream code in built images."""
 import struct
 
 import pytest
