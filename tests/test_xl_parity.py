@@ -27,7 +27,8 @@ CARDS = {
     "di_blend": ("DI Blend", "di-blend"),
 }
 # Left out of XL builds with no feature list entry of their own: the XL has real switches there, or no page build has them
-UNLISTED = {"fs_xl_ids", "editor_extras"}
+# capture_order: a correction with no entry in a list; the XL's calls of the save's capture were not looked for
+UNLISTED = {"fs_xl_ids", "editor_extras", "capture_order"}
 
 
 def missing():

@@ -84,6 +84,13 @@ def test_enabled_by_flag_and_conflicts():
         features.enabled([a, b, c], {'HX_B': '1', 'HX_C': '1'})
 
 
+def test_a_feature_in_every_build_does_not_stop_an_xl_build():
+    """A feature with no switch is in every build, the HX Stomp XL's too: one with neither mark ends it ("not ported yet")."""
+    always = [m for m in features.enabled(features.load(), {}) if hasattr(m, 'apply')]
+    assert always
+    assert [features.name(m) for m in always if not getattr(m, 'XL_PORTED', False) and not getattr(m, 'STOMP_ONLY', False)] == []
+
+
 def test_check_setting_refuses_long_labels_and_values():
     pm.check_setting('f', Setting('k', b'Activate\nLock Tnr1', (b'Off', b'On')))
     with pytest.raises(SystemExit, match='label'):
@@ -302,7 +309,7 @@ def test_a_feature_with_settings_and_a_shared_hook_builds():
                                   Setting('dir', b'Demo\nDirection', (b'Normal', b'Reverse'))), apply=apply)
     ids = dict(setting_ids.by_name(), **{'demo.pos': 102, 'demo.dir': 128})
     new, on = menu_entry0(e0, MODS + [demo], {'HX_TUNER': '1'}, ids)
-    assert [features.name(m) for m in on] == ['tuner', 'edit_keep', 'fs_xl_ids', 'hang_guard', 'save_fix', 'splash', 'demo']
+    assert [features.name(m) for m in on] == ['tuner', 'capture_order', 'edit_keep', 'fs_xl_ids', 'hang_guard', 'save_fix', 'splash', 'demo']
     read = reader(new)
     assert read(pm.NAMES_LONG + pm.NAME_LEN * 102, 13) == b'Demo\nPosition'
     tab, entry = pm.limits_entry(102)
@@ -319,7 +326,7 @@ def test_each_feature_is_a_category_with_its_title_and_icon():
     """BPM and breathing line are categories 6 and 7 (in ORDER), each with its TITLE, ICON, page count and own table; long press
     stays in Footswitches; navigation now ends at 7."""
     read, on = built({'HX_BPM': '1', 'HX_LONG_PRESS': '1', 'HX_BREATHING_LINE': '1'})
-    assert on[:6] == ['bpm', 'breathing_line', 'edit_keep', 'fs_xl_ids', 'hang_guard', 'long_press']
+    assert on[:6] == ['bpm', 'breathing_line', 'capture_order', 'edit_keep', 'fs_xl_ids', 'hang_guard']
     arrays = {key: struct.unpack('<I', read(lits[0], 4))[0] for key, (_, lits) in pm.ARRAYS.items()}
     names = [read(struct.unpack('<I', read(arrays['names'] + 4 * cat, 4))[0], pm.TITLE_LEN).split(b'\0')[0] for cat in range(8)]
     assert names == [b'Ins/Outs', b'Preferences', b'Footswitches', b'EXP Pedals', b'MIDI/Tempo', b'Displays', b'BPM Display',
