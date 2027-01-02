@@ -1,31 +1,38 @@
 """Edit Keep: the knobs HXtra adds to stock models (the FX Loop gate's, the Noise Gate's Input SC, GR's) keep their values when
 HX Edit writes the whole preset. HX Edit does that when a drag makes another block change places, from its own copy, which has only
-its own model list's knobs, and the unit then leaves the added ones at their defaults (issue #447). src/m4/edit_keep.s notes each
-block's first list of values before that write rebuilds the preset and puts the missing ones into the record of the block whose
-values it holds (docs/research/features/edit-keep.md). In every build, no setting.
+its own model list's knobs, and the unit then leaves the added ones at their defaults (issue #447). The module notes each block's
+first list of values before that write rebuilds the preset and puts the missing ones into the record of the block whose values it
+holds (docs/research/features/edit-keep.md). In every build, no setting.
 
-The HX Stomp XL's parse, rebuild, record apply and the functions the module calls are the HX Stomp's code at other addresses, so
-each unit's are below (STOMP, XL) and the module is the same on both."""
+Each unit has its own module. The HX Stomp's (src/m4/edit_keep.s) notes under the block model's lock and gives every record its
+note before the blocks are applied, so that blocks alike on the two rows keep their own (issue #488). The HX Stomp XL's
+(src/m4/edit_keep_xl.s) gives each note to the first record that holds its values, as the loader applies them: the address of the
+blocks section's apply there is not looked up, so it still has that defect."""
 import types
 
 import patch_menu as pm
 
 XL_PORTED = True
-MODULE = 'src/m4/edit_keep.s'
 
 APPLY_STOCK = bytes.fromhex('2de9f04f')     # the start of the record apply on both units: push.w {r4-r11, lr}
-# Each unit's: the call of the rebuild in editor command 0x15's parse, the function that applies one block's record (model,
-# &{kind, path}, record), and the firmware functions src/m4/edit_keep.s calls, written here only: (its name in keep.inc,
-# address, first bytes, what)
+# Each unit's: its module; the call around which it notes the blocks; the call of the blocks section's apply before which it gives
+# the records their notes (None: at each apply); the function that applies one block's record (model, &{kind, path}, record); and
+# the firmware functions the module calls, written here only: (its name in keep.inc, address, first bytes, what)
 STOMP = types.SimpleNamespace(
-    rebuild_call=0x28df03bc, rebuild=0x28df2038,    # in 0x28df03a8 (editor command 0x15's parse): its call of the rebuild
+    module='src/m4/edit_keep.s',
+    # editor command 0x15's rebuild 0x28df2038 (its one caller 0x28df03bc) takes the block model's lock around this call, its
+    # one: no edit from the unit's panel comes between the notes and the rebuild
+    rebuild_call=0x28df204c, rebuild=0x28df1fa4,
+    blocks_call=0x28deb1d4, blocks=0x28e024e0,      # (context, path, the decoded grid image, its size); More Blocks chains it too
     apply=0x28e0cc80,
     called=(('CONTEXT', 0x28d92a98, '7cf0 74b8', "the block model's context"),                      # b.w 0x28e0eb84
             ('BLOCK_INFO', 0x28e0fe94, 'f0b5 0646 97b0', "a block's info by its position"),         # push {r4-r7, lr}; mov r6, r0; sub sp, #0x5c
-            ('PARAM_READ', 0x28e11338, '2de9 f043 85b0', "a block's parameter by its position and index"),  # push.w {r4-r9, lr}; sub sp, #0x14
+            ('PARAM_READ', 0x28e1128c, '2de9 f047 86b0', "a block's parameter by its position and index"),  # push.w {r4-r10, lr}; sub sp, #0x18
             ('MEMSET', 0x28e24b78, '5ff8 00f0 2913 0010', "the ROM's memset")))                     # ldr.w pc, [pc]; .word 0x10001329
 XL = types.SimpleNamespace(
+    module='src/m4/edit_keep_xl.s',
     rebuild_call=0x28df63f8, rebuild=0x28df814c,    # in 0x28df63e4, which the 0x15 registration's deferred word 0x28e225f0 calls
+    blocks_call=None, blocks=None,
     apply=0x28e130a8,
     called=(('CONTEXT', 0x28d95248, '7ff0 b0be', "the block model's context"),                      # b.w 0x28e14fac
             ('BLOCK_INFO', 0x28e162bc, 'f0b5 0646 97b0', "a block's info by its position"),
@@ -47,6 +54,8 @@ def apply(p):
     profile = profile_of(p)
     for _, va, stock, what in profile.called:
         p.expect(va, bytes.fromhex(stock), what)
-    m = p.module(MODULE, inc=keep_inc(profile))
+    m = p.module(profile.module, inc=keep_inc(profile))
     p.chain_bl(profile.rebuild_call, profile.rebuild, before=m['ek_arm'], after=m['ek_disarm'])
+    if profile.blocks_call:
+        p.chain_bl(profile.blocks_call, profile.blocks, before=m['ek_plan'])
     p.chain_entry(profile.apply, APPLY_STOCK, before=m['ek_apply'])

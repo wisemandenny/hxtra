@@ -1,5 +1,5 @@
-"""src/m4/edit_keep.s in unicorn: what it notes of the edit buffer's blocks before HX Edit's whole-preset write, and what it puts
-into a block's record as the stock loader applies it; its hooks in a build, on the HX Stomp and the HX Stomp XL."""
+"""src/m4/edit_keep_xl.s, the HX Stomp XL's module, in unicorn (the HX Stomp's is in tests/test_edit_keep_stomp.py): what it notes of the edit buffer's blocks before HX Edit's whole-preset write, and what it puts
+into a block's record as the stock loader applies it; Edit Keep's hooks in a build, on the HX Stomp and the HX Stomp XL."""
 import functools
 import os
 import re
@@ -20,7 +20,7 @@ IDS = setting_ids.by_name()
 CODE, RECORD, KIND, MODEL = 0x28e60000, 0x28600000, 0x28610000, 0x28449000
 FLOAT, BOOL = 3, 1
 FX_LOOP, NOISE_GATE = 141, 123
-EQU = dict(re.findall(r'^\.equ (\w+), (\d+)', open(os.path.join(pm.ROOT, ek.MODULE)).read(), re.M))
+EQU = dict(re.findall(r'^\.equ (\w+), (\d+)', open(os.path.join(pm.ROOT, ek.XL.module)).read(), re.M))
 FIRST, MOST = int(EQU['FIRST']), int(EQU['MOST'])
 
 
@@ -74,12 +74,12 @@ class Blocks:
 
 
 class Keep(Blocks):
-    """edit_keep.s with the block model stubbed; profile, the unit whose functions keep.inc names (the stubs sit at its
+    """edit_keep_xl.s with the block model stubbed; profile, the unit whose functions keep.inc names (the stubs sit at its
     addresses)."""
 
-    def __init__(self, m4emu, blocks, profile=ek.STOMP):
+    def __init__(self, m4emu, blocks, profile=ek.XL):
         super().__init__(blocks)
-        code, self.sym = m4emu.assemble('src/m4/edit_keep.s', MODS, IDS, inc=ek.keep_inc(profile))
+        code, self.sym = m4emu.assemble(ek.XL.module, MODS, IDS, inc=ek.keep_inc(profile))
         self.m = m4emu.M4(code, CODE)
         _, self.block_info, self.param_read, _ = self.stub(self.m, profile)
 
@@ -203,29 +203,26 @@ DELAY = values(0.375, 0.48, True, 0.28, 0.2, 0.0, 1.0, 0.272, 0.1, 3.0, 5.0, Tru
 DELAY_ID = 86
 
 
-@pytest.mark.parametrize('profile', [ek.STOMP, ek.XL], ids=['HX Stomp', 'HX Stomp XL'])
-def test_a_read_that_goes_on_past_the_first_list_is_not_noted(m4emu, profile):
+def test_a_read_that_goes_on_past_the_first_list_is_not_noted(m4emu):
     """A unit's own preset written back whole (2026-12-22): the read gave a delay's thirteenth value, the record's twelve looked
     short, one was put in, and the loader dropped the whole preset."""
-    k = Keep(m4emu, {13: (DELAY_ID, DELAY, values(False))}, profile)
+    k = Keep(m4emu, {13: (DELAY_ID, DELAY, values(False))})
     k.arm()
     assert k.read == [(13, i) for i in range(12)], 'as many reads as the info counts'
     theirs = DELAY + values(False)
     assert k.apply(DELAY_ID, 12, theirs) == (13, 12, theirs)
 
 
-@pytest.mark.parametrize('profile', [ek.STOMP, ek.XL], ids=['HX Stomp', 'HX Stomp XL'])
-def test_the_added_knobs_are_kept_where_the_read_goes_on_too(m4emu, profile):
-    k = Keep(m4emu, {4: (FX_LOOP, LOOP, TRAILS), 5: (DELAY_ID, DELAY, values(False))}, profile)
+def test_the_added_knobs_are_kept_where_the_read_goes_on_too(m4emu):
+    k = Keep(m4emu, {4: (FX_LOOP, LOOP, TRAILS), 5: (DELAY_ID, DELAY, values(False))})
     k.arm()
     assert k.apply(FX_LOOP, 3, values(0.0, 0.0, 1.0) + values(True)) == (7, 6, LOOP + values(True))
     theirs = DELAY + values(True)
     assert k.apply(DELAY_ID, 12, theirs) == (13, 12, theirs)
 
 
-@pytest.mark.parametrize('profile', [ek.STOMP, ek.XL], ids=['HX Stomp', 'HX Stomp XL'])
-def test_a_read_that_fails_before_the_infos_count_ends_the_note(m4emu, profile):
-    k = Keep(m4emu, {1: (NOISE_GATE, GATE)}, profile)
+def test_a_read_that_fails_before_the_infos_count_ends_the_note(m4emu):
+    k = Keep(m4emu, {1: (NOISE_GATE, GATE)})
     k.counts[1] = 9
     k.arm()
     assert k.read == [(1, i) for i in range(5)]
@@ -268,9 +265,8 @@ def test_every_added_knob_is_last_in_its_models_first_list():
 
 
 def test_the_xl_module_calls_the_xl_functions_and_keeps_the_knobs(m4emu):
-    """The same module with the HX Stomp XL's keep.inc: its stubs sit at the XL's addresses alone, and it notes and fills in as
-    on the HX Stomp."""
-    k = Keep(m4emu, {1: (FX_LOOP, LOOP), 12: (NOISE_GATE, GATE)}, ek.XL)
+    """Its stubs sit at the XL's addresses alone, and it notes and fills in both rows' blocks."""
+    k = Keep(m4emu, {1: (FX_LOOP, LOOP), 12: (NOISE_GATE, GATE)})
     k.arm()
     assert sorted(regs[1] for regs in k.m.calls(k.block_info)) == list(range(1, 9)) + list(range(11, 19))
     assert k.apply(FX_LOOP, 3, values(0.0, 0.0, 1.0) + TRAILS) == (7, 6, LOOP + TRAILS)
@@ -324,24 +320,29 @@ def test_its_hooks_go_before_the_rebuild_and_the_loader(monkeypatch, unit):
     load, profile = stock_load(unit), UNITS[unit]
     _, on = build(unit, load)
     assert ek in on
-    m = modules[ek.MODULE]
-    assert incs[ek.MODULE] == ek.keep_inc(profile), "the unit's functions"
-    assert seen[profile.rebuild_call] == ('bl', profile.rebuild, [m['ek_arm']], [m['ek_disarm']])
+    m = modules[profile.module]
+    assert incs[profile.module] == ek.keep_inc(profile), "the unit's functions"
+    kind, stock, before, after = seen[profile.rebuild_call]          # on the HX Stomp shared with More snapshots, where built
+    assert (kind, stock) == ('bl', profile.rebuild) and m['ek_arm'] in before and m['ek_disarm'] in after
+    if profile.blocks_call:
+        assert seen[profile.blocks_call] == ('bl', profile.blocks, [m['ek_plan']], [])
     assert seen[profile.apply] == ('entry', ek.APPLY_STOCK, [m['ek_apply']], [])
 
 
 def test_the_called_functions_are_written_once_with_their_stock_bytes():
     """The module has no address of its own: keep.inc carries the unit's called, each with bytes the build asserts."""
-    src = open(os.path.join(pm.ROOT, ek.MODULE)).read()
-    assert '.include "keep.inc"' in src and not re.search(r'^\.equ \w+, 0x(28|10)[0-9a-f]{6}\b', src, re.M)
+    for profile in UNITS.values():
+        src = open(os.path.join(pm.ROOT, profile.module)).read()
+        assert '.include "keep.inc"' in src and not re.search(r'^\.equ \w+, 0x(28|10)[0-9a-f]{6}\b', src, re.M)
     assert ek.keep_inc() == ek.keep_inc(ek.STOMP)
     for profile in UNITS.values():
         assert [n for n, _, _, _ in profile.called] == ['CONTEXT', 'BLOCK_INFO', 'PARAM_READ', 'MEMSET']
         assert ek.keep_inc(profile)['keep.inc'].splitlines()[1:] == [f'.equ {n}, {va | 1:#x}' for n, va, _, _ in profile.called]
         assert all(stock for _, _, stock, _ in profile.called)
-    stomp = {'CONTEXT': '7cf074b8', 'BLOCK_INFO': 'f0b5064697b0', 'PARAM_READ': '2de9f04385b0', 'MEMSET': '5ff800f029130010'}
+    stomp = {'CONTEXT': '7cf074b8', 'BLOCK_INFO': 'f0b5064697b0', 'PARAM_READ': '2de9f04786b0', 'MEMSET': '5ff800f029130010'}
     assert {n: stock.replace(' ', '') for n, _, stock, _ in ek.STOMP.called} == stomp
-    assert {n: stock.replace(' ', '') for n, _, stock, _ in ek.XL.called} == dict(stomp, CONTEXT='7ff0b0be')    # b.w 0x28e14fac
+    assert {n: stock.replace(' ', '') for n, _, stock, _ in ek.XL.called} == dict(
+        stomp, CONTEXT='7ff0b0be', PARAM_READ='2de9f04385b0')    # b.w 0x28e14fac; the XL's read is the one that follows a pair
 
 
 @pytest.mark.firmware
@@ -364,6 +365,9 @@ def test_the_stock_file_has_those_bytes_and_a_build_without_them_stops(monkeypat
 # on each unit (docs/research/m4/usb-editor.md)
 REGISTER_0x15 = {'HX Stomp': (0x28e1e40c, 0x28df03a8), 'HX Stomp XL': (0x28e24838, 0x28df63e4)}
 PARSE_LEN, REBUILD_LEN, APPLY_LEN = 0x88, 0x28, 0x5c0       # the code compared, up to each function's end or its first literal
+# The HX Stomp's functions the XL's rebuild and read are the code of: the rebuild that takes the block model's lock (the HX Stomp's
+# module hooks inside it), and the read that follows a tempo pair (the HX Stomp's module calls the one below it)
+STOMP_BUFFER_CALL, STOMP_LOCKED_REBUILD, STOMP_TEMPO_READ = 0x28df03bc, 0x28df2038, 0x28e11338
 
 
 def same_but_calls(read_a, a, read_b, b, n):
@@ -396,17 +400,17 @@ def test_the_xl_functions_are_the_hx_stomps_at_other_addresses():
         assert read(stub + 0xc, 2) == bytes.fromhex('1520'), 'movs r0, #0x15'
         deferred = struct.unpack('<I', read(stub + 0x20, 4))[0] & ~1
         assert branch_target(deferred + 0x3a, read(deferred + 0x3a, 4)) == parse
-        assert parse + 0x14 == UNITS[unit].rebuild_call
+        assert parse + 0x14 == (STOMP_BUFFER_CALL if unit == 'HX Stomp' else ek.XL.rebuild_call)
     pairs = set()
     for a, b, n in ((REGISTER_0x15['HX Stomp'][1], REGISTER_0x15['HX Stomp XL'][1], PARSE_LEN),
-                    (ek.STOMP.rebuild, ek.XL.rebuild, REBUILD_LEN), (ek.STOMP.apply, ek.XL.apply, APPLY_LEN)):
+                    (STOMP_LOCKED_REBUILD, ek.XL.rebuild, REBUILD_LEN), (ek.STOMP.apply, ek.XL.apply, APPLY_LEN)):
         pairs.update(same_but_calls(stomp, a, xl, b, n))
-    assert (ek.STOMP.rebuild, ek.XL.rebuild) in pairs
-    (_, context, _, _), (_, info, _, _), (_, param, _, _), (_, memset, _, _) = ek.STOMP.called
+    assert (STOMP_LOCKED_REBUILD, ek.XL.rebuild) in pairs
+    (_, context, _, _), (_, info, _, _), _, (_, memset, _, _) = ek.STOMP.called
     (_, xl_context, _, _), (_, xl_info, _, _), (_, xl_param, _, _), (_, xl_memset, _, _) = ek.XL.called
     assert {(context, xl_context), (memset, xl_memset)} <= pairs
     same_but_calls(stomp, info, xl, xl_info, 0xf4)
-    same_but_calls(stomp, param, xl, xl_param, 0x78)
+    same_but_calls(stomp, STOMP_TEMPO_READ, xl, xl_param, 0x78)
 
 
 XL_CALLBACKS_SET = 0x28df7c48                   # (group) -> nonzero once the boot has set its callback, as the HX Stomp's 0x28df1b34
@@ -425,7 +429,7 @@ def test_the_xl_builds_parse_arms_it_around_the_rebuild_and_its_apply_fills_a_re
     monkeypatch.setattr(pm.Patch, 'module', module)
     load = xl_load()
     e0 = build('HX Stomp XL', load)[0][0]
-    read, mod = reader(e0), modules[ek.MODULE]
+    read, mod = reader(e0), modules[ek.XL.module]
     parse = REGISTER_0x15['HX Stomp XL'][1]
     stock_end = pa._parse_e0_segments(load(0))[6]
     _, _, slen, dst, _ = pa._parse_e0_segments(e0)[6]

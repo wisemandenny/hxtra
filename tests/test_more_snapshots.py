@@ -3571,10 +3571,13 @@ def test_build_sends_the_snapshot_footswitch_to_the_module_and_wraps_load_and_sa
         stub = branch_target(fn, read(fn, 4))
         assert chain_handlers(read, stub, 1, int(bool(after))) == ([module + sym[before]], [module + sym[after]] if after else [])
     for site, before, after in ((ms.PARSED_CALL, 'snaps_parsed', None), (ms.PENDING_SELECT_CALL, 'snaps_load_pending', None),
-                                (ms.LOAD_CALL, None, 'snaps_load_end'), (ms.BUFFER_CALL, 'snaps_buffer_start', 'snaps_buffer_end')):
+                                (ms.LOAD_CALL, None, 'snaps_load_end')):
         stub = branch_target(site, read(site, 4))
         assert stub != ms.PARSED and chain_handlers(read, stub, int(bool(before)), int(bool(after))) == (
             [module + sym[before]] if before else [], [module + sym[after]] if after else [])
+    stub = branch_target(ms.BUFFER_CALL, read(ms.BUFFER_CALL, 4))           # shared with Edit Keep, in every build: its notes are
+    befores, afters = chain_handlers(read, stub, 2, 2)                      # taken before the buffer's, and dropped before it
+    assert (befores[1], afters[1]) == (module + sym['snaps_buffer_start'], module + sym['snaps_buffer_end'])
     tick = struct.unpack('<I', read(ms.TICK_LIT, 4))[0]
     assert tick & 1 and tick != ms.TICK
     assert chain_handlers(read, tick & ~1, 0, 1) == ([], [module + sym['snaps_tick']])
