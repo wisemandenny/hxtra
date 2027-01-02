@@ -199,6 +199,12 @@
     <td data-i18n="hold-sustain.where">The block's Attack, Release, FX Level and Dry Level knobs</td>
     </tr>
     <tr>
+    <td><a href="#hum-filter" data-i18n="hum-filter.name">Hum Filter</a></td>
+    <td data-i18n="hum-filter.desc">An optional mono block that learns which mains harmonics to reduce. HX Stomp and HX Stomp XL.</td>
+    <td data-i18n="hum-filter.floc">EQ &gt; Hum Filter</td>
+    <td data-i18n="hum-filter.where">Mains, Amount, and Learn</td>
+    </tr>
+    <tr>
     <td><a href="#looper" data-i18n="looper.name">Looper</a></td>
     <td data-i18n="looper.desc">Lets a stopped loop of the 1 Switch Looper start when you lift its footswitch instead of when you press it (Looper Stop&gt;Ply: Release), so holding the footswitch clears the loop without playing it first, and makes a quick double press stop the loop whenever its second press comes before the overdub would start (Looper DblPress: Release).</td>
     <td data-i18n="looper.floc">The 1 Switch Looper's footswitch</td>
@@ -848,6 +854,16 @@
         </tr>
         </tbody>
         </table></div>
+      </div>
+    </section>
+
+    <section class="card feat" id="hum-filter">
+      <h2><img class="ico" src="../docs/assets/icons/hum-filter.svg" width="28" height="28" alt=""><span data-i18n="hum-filter.name">Hum Filter</span></h2>
+      <p data-i18n="hum-filter.desc">An optional mono block that learns which mains harmonics to reduce. HX Stomp and HX Stomp XL.</p>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="hum-filter.floc">EQ &gt; Hum Filter</p>
+        <p data-i18n="hum-filter.use">Choose 50 or 60 Hz with Mains. Mute the strings, leave the guitar volume up, and switch Learn from Off to On. Wait four seconds. If the capture finds no usable hum, the block passes audio unchanged. At zero, Amount always passes audio unchanged. Relearn after loading a preset because the profile is not saved. The filter does not track frequency drift. It also reduces any note or overtone at a learned harmonic.</p>
       </div>
     </section>
 
@@ -1539,6 +1555,11 @@ var LANGS = {
     "fx-loop-gate.floc": "Los bloques FX Loop y Return",
     "fx-loop-gate.where": "Las perillas Gate, Threshold y Decay del bloque",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "Bloque mono opcional que aprende qué armónicos de la red debe reducir. HX Stomp y HX Stomp XL.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount y Learn",
+    "hum-filter.use": "Elige 50 o 60 Hz con Mains. Silencia las cuerdas sin bajar el volumen de la guitarra y cambia Learn de Off a On. Espera cuatro segundos. Si la captura no detecta zumbido útil, el bloque deja pasar el audio sin cambios. Con Amount a cero, el audio siempre pasa sin cambios. Repite la captura al cargar un preset porque el perfil no se guarda. El filtro no sigue las variaciones de frecuencia. También atenúa las notas o sobretonos que coinciden con un armónico aprendido.",
     "hold-sustain.desc": "Un bloque que sostiene el sonido que acabas de tocar: actívalo y ese sonido sigue sonando bajo lo que toques después, como congelado; desactívalo y se desvanece.",
     "hold-sustain.floc": "Navegador de modelos: Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "Las perillas Attack, Release, FX Level y Dry Level del bloque",
@@ -1936,6 +1957,11 @@ var LANGS = {
     "fx-loop-gate.floc": "Os blocos FX Loop e Return",
     "fx-loop-gate.where": "Os knobs Gate, Threshold e Decay do bloco",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "Bloco mono opcional que aprende quais harmônicos da rede elétrica reduzir. HX Stomp e HX Stomp XL.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount e Learn",
+    "hum-filter.use": "Escolha 50 ou 60 Hz em Mains. Abafe as cordas sem baixar o volume da guitarra e mude Learn de Off para On. Espere quatro segundos. Se a captura não detectar zumbido suficiente, o bloco deixa o áudio passar sem alterações. Com Amount em zero, o áudio sempre passa sem alterações. Repita a captura ao carregar um preset, pois o perfil não é salvo. O filtro não acompanha variações de frequência. Também reduz notas ou sobretons que coincidam com um harmônico aprendido.",
     "hold-sustain.desc": "Um bloco que segura o som que você acabou de tocar: ligue-o e esse som continua soando por baixo do que você tocar em seguida, como congelado; desligue-o e ele some aos poucos.",
     "hold-sustain.floc": "Navegador de modelos: Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "Os knobs Attack, Release, FX Level e Dry Level do bloco",
@@ -2333,6 +2359,11 @@ var LANGS = {
     "fx-loop-gate.floc": "Les blocs FX Loop et Return",
     "fx-loop-gate.where": "Les potentiomètres Gate, Threshold et Decay du bloc",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "Bloc mono facultatif qui apprend quels harmoniques du secteur atténuer. HX Stomp et HX Stomp XL.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount et Learn",
+    "hum-filter.use": "Choisissez 50 ou 60 Hz avec Mains. Étouffez les cordes sans baisser le volume de la guitare et basculez Learn de Off à On. Attendez quatre secondes. Si la capture ne détecte aucun ronflement exploitable, le signal reste inchangé. Avec Amount à zéro, le signal reste toujours inchangé. Relancez la capture après le chargement d'un preset, car le profil n'est pas enregistré. Le filtre ne suit pas les variations de fréquence. Il atténue aussi les notes ou harmoniques qui coïncident avec une fréquence apprise.",
     "hold-sustain.desc": "Un bloc qui tient le son que vous venez de jouer : activez-le et ce son continue de sonner sous ce que vous jouez ensuite, comme figé ; désactivez-le et il s'estompe.",
     "hold-sustain.floc": "Navigateur de modèles : Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "Les potentiomètres Attack, Release, FX Level et Dry Level du bloc",
@@ -2730,6 +2761,11 @@ var LANGS = {
     "fx-loop-gate.floc": "Die Blöcke FX Loop und Return",
     "fx-loop-gate.where": "Die Regler Gate, Threshold und Decay des Blocks",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "Optionaler Mono-Block, der lernt, welche Oberschwingungen der Netzfrequenz er dämpfen soll. HX Stomp und HX Stomp XL.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount und Learn",
+    "hum-filter.use": "Wähle mit Mains 50 oder 60 Hz. Dämpfe die Saiten, ohne die Gitarre leiser zu drehen, und stelle Learn von Off auf On. Warte vier Sekunden. Ohne erkennbares Brummen bleibt das Signal unverändert. Bei Amount null bleibt das Signal immer unverändert. Wiederhole die Aufnahme nach dem Laden eines Presets, da das Profil nicht gespeichert wird. Der Filter folgt keinen Frequenzschwankungen. Er dämpft auch Noten oder Obertöne, die auf einer erlernten Frequenz liegen.",
     "hold-sustain.desc": "Ein Block, der den gerade gespielten Klang hält: Schalt ihn ein, und dieser Klang klingt unter dem, was du als Nächstes spielst, weiter, wie eingefroren; schalt ihn aus, und er klingt aus.",
     "hold-sustain.floc": "Modell-Browser: Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "Die Regler Attack, Release, FX Level und Dry Level des Blocks",
@@ -3127,6 +3163,11 @@ var LANGS = {
     "fx-loop-gate.floc": "I blocchi FX Loop e Return",
     "fx-loop-gate.where": "Le manopole Gate, Threshold e Decay del blocco",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "Blocco mono opzionale che apprende quali armoniche della rete attenuare. HX Stomp e HX Stomp XL.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount e Learn",
+    "hum-filter.use": "Scegli 50 o 60 Hz con Mains. Smorza le corde senza abbassare il volume della chitarra e passa con Learn da Off a On. Aspetta quattro secondi. Se l'acquisizione non rileva un ronzio sufficiente, il blocco lascia passare il segnale invariato. Con Amount a zero, il segnale passa sempre invariato. Ripeti l'acquisizione dopo aver caricato un preset perché il profilo non viene salvato. Il filtro non segue le variazioni di frequenza. Attenua anche note o armoniche che coincidono con una frequenza appresa.",
     "hold-sustain.desc": "Un blocco che tiene il suono appena suonato: accendilo e quel suono continua a risuonare sotto ciò che suoni dopo, come congelato; spegnilo e sfuma.",
     "hold-sustain.floc": "Browser dei modelli: Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "Le manopole Attack, Release, FX Level e Dry Level del blocco",
@@ -3524,6 +3565,11 @@ var LANGS = {
     "fx-loop-gate.floc": "FX Loop ブロックと Return ブロック",
     "fx-loop-gate.where": "ブロックの Gate、Threshold、Decay ノブ",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "電源周波数のどの高調波を抑えるかを学習するオプションのモノブロックです。HX Stomp と HX Stomp XL に対応します。",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains、Amount、Learn",
+    "hum-filter.use": "Mains で 50 または 60 Hz を選びます。ギターの音量を下げずに弦をミュートし、Learn を Off から On に切り替えます。4 秒待ちます。十分なハムを検出できなければ、音声はそのまま通過します。Amount がゼロのときは常にそのまま通過します。プロファイルは保存されないため、プリセットを読み込んだ後は再測定してください。周波数のずれには追従しません。学習した高調波と同じ周波数の音や倍音も弱まります。",
     "hold-sustain.desc": "直前に弾いた音を保持するブロックです。オンにすると、その音が次に弾く音の下で凍ったように鳴り続け、オフにすると徐々に消えます。",
     "hold-sustain.floc": "モデルブラウザ：Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "ブロックの Attack、Release、FX Level、Dry Level ノブ",
@@ -3921,6 +3967,11 @@ var LANGS = {
     "fx-loop-gate.floc": "FX Loop 和 Return 模块",
     "fx-loop-gate.where": "模块的 Gate、Threshold 和 Decay 旋钮",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "可选单声道模块，可学习应衰减哪些工频谐波。支持 HX Stomp 和 HX Stomp XL。",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains、Amount 和 Learn",
+    "hum-filter.use": "用 Mains 选择 50 或 60 Hz。保持吉他音量不变，按住琴弦让它们静音，再将 Learn 从 Off 切换为 On。等待四秒。如果没有检测到足够的工频嗡声，音频将原样通过。Amount 为零时音频始终原样通过。学习结果不会保存，加载预设后请重新采集。滤波器不会跟踪频率漂移。和已学习谐波同频的音符或泛音也会被衰减。",
     "hold-sustain.desc": "保持你刚弹的声音的模块：打开后，这个声音会像被冻结一样，叠在你接下来弹奏的声音下面持续发声；关闭后逐渐消失。",
     "hold-sustain.floc": "模型浏览器：Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "模块的 Attack、Release、FX Level 和 Dry Level 旋钮",
@@ -4318,6 +4369,11 @@ var LANGS = {
     "fx-loop-gate.floc": "FX Loop와 Return 블록",
     "fx-loop-gate.where": "블록의 Gate, Threshold, Decay 노브",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "줄일 전원 고조파를 학습하는 선택형 모노 블록입니다. HX Stomp와 HX Stomp XL에서 사용할 수 있습니다.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount, Learn",
+    "hum-filter.use": "Mains에서 50 또는 60 Hz를 선택하세요. 기타 볼륨을 유지한 채 현을 뮤트하고 Learn을 Off에서 On으로 바꾸세요. 4초간 기다리세요. 충분한 험을 감지하지 못하면 소리는 그대로 통과합니다. Amount가 0이면 소리는 항상 그대로 통과합니다. 프로필은 저장되지 않으므로 프리셋을 불러온 뒤 다시 측정하세요. 필터는 주파수 변화를 추적하지 않습니다. 학습한 고조파와 주파수가 같은 음이나 배음도 줄어듭니다.",
     "hold-sustain.desc": "방금 연주한 소리를 잡아 두는 블록입니다. 켜면 그 소리가 얼어붙은 듯 이어서 연주하는 소리 아래에서 계속 울리고, 끄면 서서히 사라집니다.",
     "hold-sustain.floc": "모델 브라우저: Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "블록의 Attack, Release, FX Level, Dry Level 노브",
@@ -4715,6 +4771,11 @@ var LANGS = {
     "fx-loop-gate.floc": "Блоки FX Loop и Return",
     "fx-loop-gate.where": "Ручки Gate, Threshold и Decay блока",
     "hold-sustain.name": "Hold Sustain",
+    "hum-filter.name": "Hum Filter",
+    "hum-filter.desc": "Дополнительный моноблок, который определяет, какие гармоники сети ослаблять. HX Stomp и HX Stomp XL.",
+    "hum-filter.floc": "EQ &gt; Hum Filter",
+    "hum-filter.where": "Mains, Amount и Learn",
+    "hum-filter.use": "Выберите 50 или 60 Гц с помощью Mains. Заглушите струны, не убавляя громкость гитары, и переключите Learn с Off на On. Подождите четыре секунды. Если заметного гула нет, блок пропускает сигнал без изменений. При нулевом Amount сигнал всегда проходит без изменений. Профиль не сохраняется, поэтому после загрузки пресета повторите запись. Фильтр не отслеживает дрейф частоты. Он также ослабляет ноты и обертоны на частотах изученных гармоник.",
     "hold-sustain.desc": "Блок, который удерживает только что сыгранный звук: включите его, и этот звук продолжает звучать под тем, что вы играете дальше, будто застыл; выключите — и он затихает.",
     "hold-sustain.floc": "Браузер моделей: Pitch/Synth &gt; Mono &gt; Hold Sustain",
     "hold-sustain.where": "Ручки Attack, Release, FX Level и Dry Level блока",

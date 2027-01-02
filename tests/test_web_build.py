@@ -279,7 +279,7 @@ def test_page_offers_two_nam_slots_at_most():
 
 # the MIDI and Phones blocks' box: ticked, with Phones the 2 NAM defaults wouldn't fit; Hold Sustain fits beside 1 NAM slot or none;
 # DI Blend fits beside the defaults but costs a little DSP even while its knob is Off; Distortion Mix as well
-UNTICKED = {'HX_MIDI_BLOCK', 'HX_HOLD_SUSTAIN', 'HX_DI_BLEND', 'HX_DIST_XOVER'}
+UNTICKED = {'HX_MIDI_BLOCK', 'HX_HOLD_SUSTAIN', 'HX_DI_BLEND', 'HX_DIST_XOVER', 'HX_HUM_FILTER'}
 
 
 def test_page_default_is_two_nam_slots_and_every_dsp_feature_and_fits():
@@ -406,7 +406,8 @@ def page_combo(slots, leave_out=(), add=()):
     """The flags of the page's combination with every feature and DSP feature that fits but leave_out, at slots NAM slots; the
     boxes unticked at first, the Hold Sustain block (it fits beside 1 NAM slot or none) and Distortion Mix, only when add has
     them."""
-    dsp = [f for f in m4cache.web_dsp() if f not in leave_out and (f not in ('HX_HOLD_SUSTAIN', 'HX_DIST_XOVER') or f in add)]
+    explicit = {'HX_HOLD_SUSTAIN', 'HX_DIST_XOVER', 'HX_HUM_FILTER'}
+    dsp = [f for f in m4cache.web_dsp() if f not in leave_out and (f not in explicit or f in add)]
     while not block3.fits(slots, m4cache.web_always() + m4cache.with_riders(dsp)):
         dsp.pop(0)
     return m4cache.web_flags() + m4cache.with_riders(dsp) + [m4cache.slots_flag(slots)]
@@ -417,6 +418,7 @@ def page_combo(slots, leave_out=(), add=()):
 PAGE_COMBOS = {"default": (2, ()), "no GR": (2, ("HX_GR",)), "no Metronome": (2, ("HX_CLICK",)),
                "no USB Monitor": (2, ("HX_USB_MONITOR",)), "no NAM, no DSP": (0, tuple(m4cache.web_dsp())),
                "Hold Sustain": (1, (), ("HX_HOLD_SUSTAIN",)),
+               "Hum Filter": (1, (), ("HX_HUM_FILTER",)),
                "Distortion Mix": (2, (), ("HX_DIST_XOVER",))}
 
 
@@ -435,10 +437,14 @@ def test_xl_cache_offers_only_xl_ported_features_with_nam():
     for offered in (m4cache.web_flags, m4cache.web_options, m4cache.web_dsp):
         assert set(offered(xl)) <= set(offered(m4cache.UNIT))
     combos = m4cache.combos(xl)
-    assert len(combos) == 2
+    assert len(combos) == 4
     assert {m4cache.flag_env(combo)[block3.VAR] for combo in combos} == {'2'}
-    assert all(set(m4cache.web_flags(xl) + m4cache.web_dsp(xl)) <= set(combo) for combo in combos)
-    assert sum('HX_REAL_NAMES' in combo for combo in combos) == 1
+    fixed, optional = m4cache.xl_dsp_choices(m4cache.web_dsp(xl))
+    assert optional == ['HX_HUM_FILTER']
+    assert all(set(m4cache.web_flags(xl) + fixed) <= set(combo) for combo in combos)
+    assert {('HX_HUM_FILTER' in c, 'HX_REAL_NAMES' in c) for c in combos} == {
+        (False, False), (True, False), (False, True), (True, True)}
+    assert 'HX_HUM_FILTER' not in m4cache.page_default(combos, xl)
 
 
 def test_release_requires_both_units_for_website_parity():
@@ -597,7 +603,7 @@ def worker_driver(repo):
     return "\n".join(ast.literal_eval("[" + lines + "]")).replace("/repo", repo.as_posix())  # Windows: no backslash escapes
 
 
-@pytest.mark.parametrize("script", ["tools/patch_menu.py", "tools/patch_amp.py"])
+@pytest.mark.parametrize("script", ["tools/patch_menu.py", "tools/patch_amp.py", "tools/patch_hum_filter.py"])
 def test_worker_runs_each_script_with_its_folder_on_sys_path(tmp_path, script):
     # A 0-slot build runs patch_menu.py first, before patch_amp.py had put tools/ on sys.path: "No module named 'features'"
     page = tmp_path / "repo"

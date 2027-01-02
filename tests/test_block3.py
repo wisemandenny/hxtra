@@ -12,6 +12,7 @@ import nam_multi
 
 ROOT = Path(__file__).resolve().parent.parent
 EVERY = [f for f, _ in block3.FEATURES]
+HUM = 'HX_HUM_FILTER'
 
 
 def env_of(flags, slots=None):
@@ -67,7 +68,7 @@ def test_costs_are_whole_instruction_pairs():
     assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 339, 'HX_GR': 732, 'HX_USB_MONITOR': 375,
                                                         'HX_GATE_SC': 249, 'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 570,
                                                         'HX_HOLD_SUSTAIN': 6441, 'HX_DIST_XOVER': 147, 'HX_DI_BLEND': 306,
-                                                        'HX_IO_METER': 363, 'HX_OVERLOAD_GUARD': 135}
+                                                        'HX_IO_METER': 363, 'HX_OVERLOAD_GUARD': 135, HUM: 420}
     for f in EVERY:
         n_dm, n_pm = block3.size(f)
         assert block3.cost(f) % 3 == 0 and block3.cost(f) >= n_dm + n_pm * 3 // 2
@@ -91,7 +92,7 @@ def test_every_selection_that_fits_places_clear_of_each_other_and_inside_the_roo
 
 def test_features_pack_down_from_the_top_in_order():
     env = env_of(EVERY, 0)
-    click, gate, gr, usb, sc, midi, phones, hold, dist, io, og, di = (ranges(f, env) for f in EVERY)
+    click, gate, gr, usb, sc, midi, phones, hold, dist, io, og, di, hum = (ranges(f, env) for f in EVERY)
     assert click[1][1] == block3.room(0)[1]
     assert sc[0][1] <= sc[1][0] <= sc[1][1] <= usb[0][0]
     assert usb[0][1] <= usb[1][0] <= usb[1][1] <= gr[0][0]
@@ -103,6 +104,7 @@ def test_features_pack_down_from_the_top_in_order():
     assert io[0][1] <= io[1][0] <= io[1][1] <= dist[0][0]
     assert og[0][1] <= og[1][0] <= og[1][1] <= io[0][0]
     assert di[0][1] <= di[1][0] <= di[1][1] <= og[0][0]
+    assert hum[0][1] <= hum[1][0] <= hum[1][1] <= di[0][0]
 
 
 def test_a_feature_keeps_its_place_whatever_comes_after_it():
@@ -120,7 +122,7 @@ def test_slots_unset_is_the_most_that_fit():
     assert block3.slots({}) == 3
     assert block3.slots(env_of(['HX_CLICK', 'HX_FX_GATE'])) == 2
     assert block3.slots(env_of(['HX_GR'])) == 2
-    boxes = [f for f in EVERY if f not in ('HX_IO_METER', 'HX_OVERLOAD_GUARD')]
+    boxes = [f for f in EVERY if f not in ('HX_IO_METER', 'HX_OVERLOAD_GUARD', HUM)]
     assert block3.slots(env_of([f for f in boxes if f not in ('HX_HOLD_SUSTAIN', 'HX_DIST_XOVER', 'HX_DI_BLEND')])) == 2
     assert block3.slots(env_of([f for f in boxes if f not in ('HX_HOLD_SUSTAIN', 'HX_DI_BLEND')])) == 1     # Auto-Gain's 147 words more
     assert block3.slots(env_of([f for f in boxes if f not in ('HX_HOLD_SUSTAIN', 'HX_DIST_XOVER')])) == 1   # DI Blend's 306 more
@@ -136,6 +138,8 @@ def test_slots_unset_is_the_most_that_fit():
     assert block3.entry2(1, PAST_ENTRY2) > block3.ENTRY2_MAX                           # Entry 2 not
     assert block3.slots(env_of(PAST_ENTRY2)) == 0
     assert block3.slots(env_of(EVERY)) == 0
+    assert block3.slots(env_of([HUM])) == 3
+    assert block3.slots(env_of(['HX_CLICK', HUM])) == 2
 
 
 def test_slots_count_entry2_as_well(monkeypatch):
@@ -206,16 +210,16 @@ SLOTS_BUILT_MD5 = {
 }
 
 
-def build(tmp_path, flags):
+def build(tmp_path, flags, stock_var='HX_STOMP_HXF'):
     """build.py's stdout and its .hxf with flags on ('VAR=value' ones set to their value) and no other HX_ variable."""
     import os
     import subprocess
     import sys
-    stock = os.environ.get('HX_STOMP_HXF')
+    stock = os.environ.get(stock_var)
     if not stock:
-        pytest.skip('HX_STOMP_HXF is not set')
+        pytest.skip(f'{stock_var} is not set')
     out = tmp_path / 'slots.hxf'
-    env = {k: v for k, v in os.environ.items() if not k.startswith('HX_') or k == 'HX_STOMP_HXF'}
+    env = {k: v for k, v in os.environ.items() if not k.startswith('HX_')}
     env.update(f.split('=', 1) if '=' in f else (f, '1') for f in flags.split())
     r = subprocess.run([sys.executable, str(ROOT / 'build.py'), stock, '-o', str(out), '--no-check', '--work', str(tmp_path / 'work')],
                        capture_output=True, text=True, cwd=ROOT, env=env)
@@ -247,8 +251,8 @@ def test_slots_build(tmp_path, flags):
 
 # ---- Entry 2: the bytes the DSP features add to the boot stream, against its 512 KiB partition
 
-ENTRY2_LEFT = 16            # the worst case's room: a change that takes some of it changes this on purpose
-WORST = (1, ['HX_GATE_SC', 'HX_HOLD_SUSTAIN', 'HX_DIST_XOVER', 'HX_OVERLOAD_GUARD', 'HX_DI_BLEND'])
+ENTRY2_LEFT = 0
+WORST = (1, ['HX_GATE_SC', 'HX_MIDI_BLOCK', 'HX_HOLD_SUSTAIN', 'HX_OVERLOAD_GUARD', HUM])
 
 
 def test_entry2_has_every_features_bytes():
@@ -288,9 +292,9 @@ def test_resource_limits_states_entry2s_room():
 # slots leave), every one but the I/O meters and the overload guard beside 1, the I/O meters and the guard beside every other but
 # the Phones block at 1 (with it they need 704 B more), and the worst case
 ENTRY2_BUILDS = ([f'HX_NAM_SLOTS=0 {f}' for f in EVERY]
-                 + [f'HX_NAM_SLOTS=2 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_DIST_XOVER", "HX_DI_BLEND", "HX_IO_METER", "HX_OVERLOAD_GUARD"))}']
-                 + [f'HX_NAM_SLOTS=1 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_IO_METER", "HX_OVERLOAD_GUARD"))}']
-                 + [f'HX_NAM_SLOTS=1 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_PHONES_BLOCK"))}']
+                 + [f'HX_NAM_SLOTS=2 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_DIST_XOVER", "HX_DI_BLEND", "HX_IO_METER", "HX_OVERLOAD_GUARD", HUM))}']
+                 + [f'HX_NAM_SLOTS=1 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_IO_METER", "HX_OVERLOAD_GUARD", HUM))}']
+                 + [f'HX_NAM_SLOTS=1 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_PHONES_BLOCK", HUM))}']
                  + [f'HX_NAM_SLOTS={WORST[0]} {" ".join(WORST[1])}'])
 
 
