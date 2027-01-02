@@ -26,7 +26,7 @@ Protocol (as seen from the host and checked on the unit):
      0x51 UI events <8 bytes each> (HXtra builds with HX_USB_INPUT=1: tools/hx_input.py)
      0x65 snapshot banks (HXtra builds with HX_MORE_SNAPSHOTS=1): params nil -> {0: bank B exists,
           1: live bank 0/1, 2: current snapshot 0..5, 3: [6 names, "" unnamed], 4: [6 colours, 0 the
-          default]}; {0x5c: n 0..5} selects n as MIDI CC 69 n does; {0x5c: n, 0x6d: name} renames it
+          default], 0x71: a read leaves the playing snapshot as it was (absent on older builds)}; {0x5c: n 0..5} selects n as MIDI CC 69 n does; {0x5c: n, 0x6d: name} renames it
           (10 characters kept, "" back to the default); {0x5c: n, 0x5d: colour 0..11} sets its
           colour; name and colour may go together (docs/research/features/more-snapshots.md). A build
           whose key 4 is not a list with a colour for each name ignores 0x5d and selects n: read first.

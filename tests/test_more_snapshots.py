@@ -1338,15 +1338,18 @@ def test_on_hold_clicks_send_the_bank_the_footswitches_select_in(hm):
 
 @pytest.mark.parametrize('how', ['save', 'HX Edit read'])
 def test_a_serializer_in_bank_b_sends_no_cc_69(mgr, how):
-    """Its two flips through select would send 1..3's value and then 4..6's; stock's save sends none."""
+    """Its two flips through select would send 1..3's value and then 4..6's; stock's save sends none. With Snapshot CC Send on nothing
+    is posted for them (tests/test_read_quiet.py); off, the one request after the flips is, which the MIDI task then sends nothing for."""
     mgr.press(0)
     mgr.press(1)
     mgr.cc69_sent()
+    mgr.cc69_out.clear()
     if how == 'save':
         mgr.save()
     else:
         mgr.m.call(GET_EDIT_BUFFER)
-    assert len(mgr.cc69_posts) == 2 and mgr.cc69_sent() == []
+    assert mgr.cc69_out == [4], 'the one request after the flips'
+    assert len(mgr.cc69_posts) == 2 and mgr.cc69_sent() == [], "the two flips' selects send none"
     mgr.press(2)
     assert mgr.cc69_sent() == [5]
 
@@ -4530,7 +4533,7 @@ def test_usb_read_in_bank_a_without_bank_b(mgr):
     for params in (b'', b'\xc0', b'\x80', b'\x81\x01\x02'):
         r0, rep = usb(mgr, params)
         assert r0 == 0
-        assert rep == {0: False, 1: 0, 2: 2, 3: [b'', b'Verse', b'', b'', b'', b''], 4: [0] * 6}
+        assert rep == {0: False, 1: 0, 2: 2, 3: [b'', b'Verse', b'', b'', b'', b''], 4: [0] * 6, 0x71: True}
 
 
 def test_usb_select_4_makes_bank_b_as_cc_69_does(mgr):
@@ -4545,7 +4548,7 @@ def test_usb_select_4_makes_bank_b_as_cc_69_does(mgr):
     assert rep[2] == 5 and mgr.cur() == 2
     r0, rep = usb(mgr, msgpack.packb({0x5c: 1}))
     assert not mgr.bank_b_live()
-    assert rep == {0: True, 1: 0, 2: 1, 3: [b'Clean', b'', b'', b'', b'', b''], 4: rep[4]}
+    assert rep == {0: True, 1: 0, 2: 1, 3: [b'Clean', b'', b'', b'', b'', b''], 4: rep[4], 0x71: True}
 
 
 def test_usb_rename_in_the_live_bank_is_the_stock_rename(mgr):
@@ -4642,7 +4645,7 @@ def test_usb_reply_at_its_longest_fits_the_buffer(mgr):
     for n in range(6):
         usb(mgr, pack({0x5c: n, 0x6d: 'ABCDEFGHIJ', 0x5d: 11}))
     r0, rep = usb(mgr, b'')
-    assert len(mgr.replies[0][3]) == 83 and mgr.sym['snaps_temp'] - mgr.sym['snaps_usbbuf'] >= 83
+    assert len(mgr.replies[0][3]) == 85 and mgr.sym['snaps_temp'] - mgr.sym['snaps_usbbuf'] >= 85
     assert rep[4] == [11] * 6 and rep[3] == [b'ABCDEFGHIJ'] * 6
 
 

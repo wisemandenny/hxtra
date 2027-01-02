@@ -26,6 +26,9 @@
 .equ RENAMED, 0x24c                 @ set once it has a name of its own: the label shows the name, not a camera
 .equ CUR, 0x743                     @ the current snapshot
 .equ PREV, 0x744                    @ the one before it
+@ set by select as it starts, cleared by the request its last call posts; while set, no block on or off goes into a snapshot
+.equ SELECTING, 0x9a8
+.equ CC_SEND, 135                   @ Global Settings > Snapshot CC Send
 .equ BUSY, 0x9a9                    @ set while select must not run; select returns 0 then
 .equ MANAGER, 0x2812c630
 .equ CUR_GET, 0x28de3751            @ (manager) -> the current snapshot: the stock reads the layout hooks stand in for
@@ -115,6 +118,21 @@
 .equ BLOCK_STATE, 0x28e04515        @ (engine, block, out): out 1 when the block is bypassed, 0 when on, unwritten for no such block
 .equ BLOCK_COLOUR, 0x28e0f0ed       @ (engine, block, 1, out): the block's ring colour, as the lists' block notice reads it
 .equ RING_COLOUR, 0x28db7e1d        @ (colour, lit) -> the ring's 3 bytes
+
+snaps_flips_selected:               @ after the flip back, under D: each flip's select raised stock's select-under-way byte, which only
+    push {r4, lr}                   @ the request select's last call posts lowers, and the flips posted none (snaps_cc69_out). Left up,
+    movs r0, #CC_SEND               @ no block turned on or off goes into a snapshot until the next select. So that request once, now,
+    movs r1, #1                     @ queued after whatever the flips queued; with Snapshot CC Send on it would send CC 69 out, which a
+    movs r2, #0                     @ read or a save never does, so the byte is lowered here
+    bl hxtra_setting_get
+    ldr r4, =MANAGER
+    cbnz r0, 1f
+    ldrb.w r0, [r4, #CUR]
+    pop {r4, lr}
+    b snaps_cc69_out
+1:  movs r0, #0
+    strb.w r0, [r4, #SELECTING]
+    pop {r4, pc}
 
 snaps_select:                       @ the footswitch functions' call of select (manager, index): snapshot k, next and previous
     adr.w r2, snaps_data
@@ -1011,6 +1029,8 @@ snaps_saved:                        @ after it: bank B again, then D let go; kee
     adr.w r1, snaps_data
     movs r2, #0
     strb r2, [r1, #SAVING]
+    bl snaps_flips_selected
+    adr.w r1, snaps_data
 snaps_saved_done:
     ldrb r0, [r1, #DSP_HELD]
     movs r2, #0
@@ -1864,7 +1884,7 @@ snaps_usb_pack:                     @ -> r0 the bytes of snaps_usbbuf: the reply
     adr.w r4, snaps_usbbuf
     adr.w r7, snaps_data
     ldr r8, =MANAGER
-    movs r0, #0x85                  @ fixmap, 5
+    movs r0, #0x86                  @ fixmap, 6
     strb r0, [r4], #1
     movs r0, #0
     strb r0, [r4], #1
@@ -1954,6 +1974,10 @@ snaps_usb_pack:                     @ -> r0 the bytes of snaps_usbbuf: the reply
     ldr r3, =MEMCPY
     blx r3
     adds r4, #6
+    movs r0, #0x71                  @ key 0x71: a read or a save leaves the snapshot that plays as it was, its on/off still kept
+    strb r0, [r4], #1               @ (snaps_flips_selected), so an editor need not select it again after its read
+    movs r0, #0xc3                  @ true
+    strb r0, [r4], #1
     mov r0, r10
     bl snaps_dsp_unlock
     adr.w r0, snaps_usbbuf
@@ -1992,8 +2016,8 @@ snaps_file_head:                    @ key 0x64, bin16 of FILE_LEN (big-endian), 
     .byte FILE_KEY, 0xc5, FILE_LEN >> 8, FILE_LEN & 0xff, 'H', 'X', '6', 'B', 1, 0, 0, 0
 snaps_armed:                        @ per footswitch 0..2: a lone press made in Snapshot mode on Hold, its click or hold still to come
     .space 4
-snaps_usbbuf:                       @ the bank command's reply, 83 bytes at most: the map's byte, keys 0..2 (6), the names
-    .space 0x54                     @ (2 + 6 x 11) and the colours (2 + 6)
+snaps_usbbuf:                       @ the bank command's reply, 85 bytes at most: the map's byte, keys 0..2 (6), the names
+    .space 0x58                     @ (2 + 6 x 11), the colours (2 + 6) and key 0x71 (2)
 snaps_temp:                         @ right before snaps_shadow, which the code reaches as snaps_temp + REC
     .space REC
 snaps_shadow:                       @ the bank not live: three records as the manager's
