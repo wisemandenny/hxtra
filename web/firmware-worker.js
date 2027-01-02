@@ -69,6 +69,7 @@ var SOURCES = [
   "tools/patch_menu.py",
   "tools/patch_click.py",
   "tools/patch_hold_sustain.py",
+  "tools/patch_hum_filter.py",
   "tools/patch_midi.py",
   "tools/patch_phones.py",
   "tools/patch_gate.py",
@@ -110,6 +111,7 @@ var SOURCES = [
   "tools/features/gr.py",
   "tools/features/hang_guard.py",
   "tools/features/hold_sustain.py",
+  "tools/features/hum_filter.py",
   "tools/features/io_meter.py",
   "tools/features/label_color.py",
   "tools/features/long_press.py",
@@ -188,6 +190,7 @@ var SOURCES = [
   "src/m4/volume_off.s",
   "src/sharc/metronome.asm",
   "src/sharc/hold_sustain.asm",
+  "src/sharc/hum_filter.asm",
   "src/sharc/midi_block.asm",
   "src/sharc/phones_block.asm",
   "src/sharc/phones_send.asm",
@@ -406,6 +409,11 @@ async function build(stock, flags, slots, requestedUnit) {
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_phones.py", "build/nam_lite.l6ia", "build/nam_lite_phones.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_phones.l6ia", "/repo/build/nam_lite.l6ia");
+    }
+    if (flags.indexOf("HX_HUM_FILTER") >= 0) {
+      step(5, "Adding the kernel to the DSP program…",
+           ["tools/patch_hum_filter.py", "build/nam_lite.l6ia", "build/nam_lite_hum.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_hum.l6ia", "/repo/build/nam_lite.l6ia");
     }
     if (flags.indexOf("HX_FX_GATE") >= 0) {
       step(5, "Adding the kernel to the DSP program…",

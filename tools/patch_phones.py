@@ -91,7 +91,7 @@ def add_phones(l6ia_bytes, log=print):
     dm, pm = block3.place(FLAG)
     secs, syms, kpm, kernel = layout(dm, pm)
     out, info = fx_block.add_block(l6ia_bytes, NAME, DISPLAY, FOLDER, PRESET_ID, DSP_COST, PARAMS, kernel, 'phones_send.asm',
-                                   kpm, log)
+                                   kpm, log, home=not os.environ.get('HX_HUM_FILTER'))
     en = l6ia.parse(out)
     e2 = out[en[2]['payload_off']: en[2]['payload_off'] + en[2]['payload_len']]
     ldr = []

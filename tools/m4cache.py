@@ -11,8 +11,7 @@ it), keeping what every
 module assembled to (keyed by m4asm.key: a module's .inc differs with the other features built). Then it builds each
 combination with build.py through those modules, as the page does, to pin its MD5, so a module missing fails here, not on
 the page. The page reads the room and the costs from "dsp", in Block 3 (words: "room", "cost") and in Entry 2 (bytes: "e2_room",
-"e2_cost"; a page that finds no "e2_room" counts Block 3 alone). XL releases have two combinations: every supported feature
-with two NAM slots, and Real Names off or on. tools/release.py attaches each unit's cache to the GitHub release, and the Pages
+"e2_cost"; a page that finds no "e2_room" counts Block 3 alone). tools/release.py attaches each unit's cache to the GitHub release, and the Pages
 workflow publishes it next to the page; m4asm reads it when HX_M4_CACHE names it. A feature with WEB_WITH rides on another's
 box: "dsp" "with" lists it for the page's worker, and the box's cost counts it. A feature on several switches (a tuple FLAG) has
 no place on the page of its own: the combinations with any of its switches build it, so their modules hold its code. "less"
@@ -79,6 +78,11 @@ def web_dsp(unit=UNIT):
 def web_always(unit=UNIT):
     """The switches the page always builds that have DSP code in Block 3 (tools/block3.py FEATURES): they count on every build."""
     return [f for f in web_flags(unit) if f in dict(block3.FEATURES)]
+
+
+def xl_dsp_choices(dsp):
+    optional = {switch(m) for m in features.load() if getattr(m, 'XL_OPTIONAL', False)}
+    return [f for f in dsp if f not in optional], [f for f in dsp if f in optional]
 
 
 def web_with(unit=UNIT):
@@ -377,9 +381,13 @@ def combos(unit=UNIT):
         options = [option for option in options if option == 'HX_REAL_NAMES']
         if not options:
             raise SystemExit('m4cache: XL releases require the Real Names option')
-        if not block3.fits(2, always + dsp):
+        fixed, optional = xl_dsp_choices(dsp)
+        fixed = with_riders(fixed, unit)
+        if not block3.fits(2, always + fixed):
             raise SystemExit('m4cache: XL DSP features do not fit beside two NAM slots')
-        return [flags + with_riders(dsp, unit) + o + [slots_flag(2)] for o in subsets(options)]
+        return [flags + fixed + d + o + [slots_flag(2)]
+                for d in (with_riders(c, unit) for c in subsets(optional)) if block3.fits(2, always + fixed + d)
+                for o in subsets(options)]
     slots = page_slots()
     return [flags + d + o + [slots_flag(s)] for s in slots
             for d in (with_riders(subset, unit) for subset in subsets(dsp)) if block3.fits(s, always + d)
@@ -449,12 +457,12 @@ def page_checks(index=PAGE):
 
 
 def page_default(every, unit=UNIT, index=PAGE):
-    """The combination of every the page builds as it opens (page_checks): its ticked boxes (on the XL, every DSP feature, which it
-    has no boxes for) with the picked NAM slot count, else the most slots they fit beside, as the page picks; None if every has
-    none of them."""
+    """The default combination of fixed features and checked boxes, or None if it is not in every."""
     p, have = page_checks(index), {combo_key(c): c for c in every}
-    dsp = web_dsp(unit) if unit == XL_UNIT else [f for f in p['dsp'] if f in web_dsp(unit)]
-    flags = web_flags(unit) + with_riders(dsp, unit) + [f for f in p['options'] if f in web_options(unit)]
+    dsp = web_dsp(unit)
+    fixed, optional = xl_dsp_choices(dsp) if unit == XL_UNIT else ([], dsp)
+    flags = web_flags(unit) + with_riders(fixed + [f for f in optional if f in p['dsp']], unit)
+    flags += [f for f in p['options'] if f in web_options(unit)]
     for s in ([p['slots']] + p['radios']) if p['nam'] else [0]:
         if combo_key(flags + [slots_flag(s)]) in have:
             return have[combo_key(flags + [slots_flag(s)])]
@@ -516,7 +524,8 @@ def make(stock, release=None, n=None, only=None, unit=UNIT, one_pass=False, payl
     less = box_less(unit)
     if unit == XL_UNIT:
         options = [option for option in options if option == 'HX_REAL_NAMES']
-        flags, dsp = flags + with_riders(dsp, unit), []
+        fixed, dsp = xl_dsp_choices(dsp)
+        flags = flags + with_riders(fixed, unit)
     every, n = only or combos(unit), n or jobs()
     out = {'release': release, 'unit': unit, 'features': flags, 'options': options, 'dsp': _dsp(unit, dsp, costs, e2_costs, less)}
     if one_pass:

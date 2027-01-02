@@ -1,0 +1,5 @@
+FLAG = 'HX_HUM_FILTER'
+WEB = 'dsp'
+XL_PORTED = True
+XL_OPTIONAL = True
+ORDER = 210

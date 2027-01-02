@@ -66,7 +66,7 @@ body:
     id: enabled
     attributes:
       label: Optional features on in your build
-      description: Tick every one you left checked on the setup page (or switched on with build.py). Leave them all empty if you turned them all off. An HX Stomp XL build from the setup page has the gain reduction meter, the Metronome, the FX Loop gate, Input Sidechain and USB monitoring, and Real block names if you ticked it.
+      description: Tick every one you left checked on the setup page (or switched on with build.py). Leave them all empty if you turned them all off. An HX Stomp XL build from the setup page has the gain reduction meter, the Metronome, the FX Loop gate, Input Sidechain and USB monitoring, and Real block names and Hum Filter if you ticked them.
       options:
         - label: Gain reduction meter (HX_GR)
         - label: DI Blend on the Output block (HX_DI_BLEND)
@@ -76,6 +76,7 @@ body:
         - label: "USB monitoring: Path A Out (HX_USB_MONITOR)"
         - label: MIDI and Phones blocks (HX_MIDI_BLOCK)
         - label: Hold Sustain block (HX_HOLD_SUSTAIN)
+        - label: Hum Filter block (HX_HUM_FILTER)
         - label: Distortion Mix knobs on the distortions (HX_DIST_XOVER)
         - label: Real block names (HX_REAL_NAMES)
   - type: dropdown
@@ -101,6 +102,7 @@ body:
         - I/O meters
         - Metronome
         - Hold Sustain block
+        - Hum Filter block
         - MIDI block
         - Phones block or Phones Monitor
         - Volume Off

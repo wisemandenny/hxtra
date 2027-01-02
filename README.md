@@ -89,6 +89,7 @@ Every feature's settings, where to find them, and its demos are in the [feature 
 - **[Noise Gate Input Sidechain](https://wisemandenny.github.io/hxtra/web/features.html#gate-sidechain)** (experimental): lets a Noise Gate after a high-gain drive follow your clean guitar, so it closes when you stop playing.
 - **[Distortion Mix](https://wisemandenny.github.io/hxtra/web/features.html#distortion-mix)** (HX Stomp only): blends the clean signal back into the mono distortions, full range or only the lows, for bass and parallel drive.
 - **[Hold Sustain](https://wisemandenny.github.io/hxtra/web/features.html#hold-sustain)** (HX Stomp only): freezes the sound you just played so it rings on under what you play next.
+- <img src="docs/assets/icons/hum-filter.svg" width="20" height="20" align="top" alt=""> **[Hum Filter](https://wisemandenny.github.io/hxtra/web/features.html#hum-filter)**: an optional mono EQ block that learns which mains harmonics to reduce. Relearn after loading a preset.
 - **[DI Blend](https://wisemandenny.github.io/hxtra/web/features.html#di-blend)** (HX Stomp only): mixes your clean input under the processed sound, like a second DI track.
 - **[NAM A2 Lite](https://wisemandenny.github.io/hxtra/web/features.html#nam-a2-lite)**: plays [Neural Amp Modeler](https://www.neuralampmodeler.com) captures on the HX Stomp/XL's own DSP, and the setup page converts your `.nam` files.
 
@@ -200,7 +201,7 @@ One person chose every feature and decided how each should look, feel and behave
 ### <img src="docs/assets/icons/faq-xl.svg" width="28" height="28" align="top" alt=""> Does HXtra run on the HX Stomp XL?
 *Yes, with fewer features and much less testing than on the HX Stomp.*
 
-- Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
+- Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds with two NAM A2 Lite slots. Real Block Names and Hum Filter are optional.
 - **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter, Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing, the Looper settings, the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
 - **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, MIDI Block, Phones Block, More Blocks, Distortion Mix, Hold Sustain and DI Blend.
 - **HX Stomp only, in features both have**: the GR Meter section (Segment Size, Show dB), Snapshot BankSel and the preset list's 4–6, holds that run PresetUp … GlobalEQ themselves, and MIDI CC 20 … 24 toggling the virtual footswitches' blocks.
@@ -252,7 +253,7 @@ If you hear crackling, leave those out on the setup page.
 <td valign="top">
 
 ### <img src="docs/assets/icons/faq-choose.svg" width="28" height="28" align="top" alt=""> Can I choose which features I get?
-Partly. For the HX Stomp, the setup page lets you pick the **DSP features**: how many NAM A2 Lite blocks (2, 1 or none), the gain reduction meter, the Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks (one box), Hold Sustain, DI Blend and Distortion Mix. They share the HX Stomp's spare DSP memory, so the page shows what's left as you tick, and fewer NAM blocks leave room for more of the others. Real block names is a box too, and the one choice for the HX Stomp XL. Every other feature is always in; to leave one of those out, [build it yourself](docs/building.md).
+Partly. For the HX Stomp, the setup page lets you pick the **DSP features**: how many NAM A2 Lite blocks (2, 1 or none), the gain reduction meter, the Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks (one box), Hold Sustain, DI Blend, Distortion Mix, and Hum Filter. They share the HX Stomp's spare DSP memory, so the page shows what's left as you tick, and fewer NAM blocks leave room for more of the others. The HX Stomp XL setup page offers Real Block Names and Hum Filter. To leave out other features on the XL, [build it yourself](docs/building.md).
 
 &nbsp;
 

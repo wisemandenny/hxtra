@@ -79,7 +79,7 @@ def test_web_options_are_the_opt_in_features():
 
 def test_web_dsp_are_the_features_sharing_block_3():
     assert m4cache.web_dsp() == ["HX_GR", "HX_DI_BLEND", "HX_DIST_XOVER", "HX_FX_GATE", "HX_GATE_SC", "HX_CLICK", "HX_MIDI_BLOCK",
-                                "HX_USB_MONITOR", "HX_HOLD_SUSTAIN"]
+                                "HX_USB_MONITOR", "HX_HOLD_SUSTAIN", "HX_HUM_FILTER"]
 
 
 def test_the_phones_block_rides_on_the_midi_box():
@@ -98,12 +98,16 @@ def test_the_pages_sums_are_block3_fits():
     import block3
     dsp, less, always = m4cache.web_dsp(), m4cache.box_less(), m4cache.web_always()
     e2_room = {s: block3.ENTRY2_MAX - block3.ENTRY2_BASE[s] for s in block3.SLOTS}
-    for s in block3.SLOTS:
-        for d in m4cache.subsets(dsp):
-            off = [x for x in less if set(x["boxes"]) <= set(d)]
-            page = (sum(m4cache.box_cost(f) for f in always + d) - sum(x["cost"] for x in off) <= block3.words(s)
-                    and sum(m4cache.box_e2(f) for f in always + d) - sum(x["e2_cost"] for x in off) <= e2_room[s])
-            assert page == block3.fits(s, always + m4cache.with_riders(d)), (s, d)
+    words = {f: m4cache.box_cost(f) for f in always + dsp}
+    e2 = {f: m4cache.box_e2(f) for f in always + dsp}
+    for d in m4cache.subsets(dsp):
+        off = [x for x in less if set(x["boxes"]) <= set(d)]
+        word_cost = sum(words[f] for f in always + d) - sum(x["cost"] for x in off)
+        e2_cost = sum(e2[f] for f in always + d) - sum(x["e2_cost"] for x in off)
+        flags = always + m4cache.with_riders(d)
+        for s in block3.SLOTS:
+            page = word_cost <= block3.words(s) and e2_cost <= e2_room[s]
+            assert page == block3.fits(s, flags), (s, d)
 
 
 def test_the_io_meters_count_in_every_combination():
@@ -114,8 +118,7 @@ def test_the_io_meters_count_in_every_combination():
     assert m4cache.web_always(m4cache.XL_UNIT) == ["HX_OVERLOAD_GUARD"]            # the I/O meters are HX Stomp only
     every = m4cache.combos()
     assert all("HX_IO_METER" in c for c in every)
-    picked = {(m4cache.flag_env(c)[block3.VAR], tuple(f for f in c if f in m4cache.web_dsp())) for c in every}
-    assert {s for s, _ in picked} == {"2", "1", "0"}
+    assert {m4cache.flag_env(c)[block3.VAR] for c in every} == {"2", "1", "0"}
     assert block3.fits(3, ["HX_USB_MONITOR"]) and not block3.fits(3, ["HX_IO_METER", "HX_USB_MONITOR"])
     assert block3.fits(3, ["HX_DI_BLEND"]) and not block3.fits(3, ["HX_IO_METER", "HX_DI_BLEND"])
 

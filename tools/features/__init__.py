@@ -13,6 +13,7 @@ A feature module may have:
              switch refuses either)
   WEB_WITH   with WEB 'dsp': the switch of another DSP box the page builds it with, so it has no box of its own and that box's
              cost counts its Block 3 words too (tools/m4cache.py web_with)
+  XL_OPTIONAL  with WEB 'dsp' and XL_PORTED: show a DSP checkbox on the XL setup page instead of always building the feature
   REPLACES   with MENU a stock category: the stock setting ID its first setting takes the slot of, which leaves the menu (the
              stock setting keeps its value, and the feature keeps it in step); one replacer per stock ID, claimed with
              @hxtra-coordinator first

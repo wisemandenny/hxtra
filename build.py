@@ -28,6 +28,7 @@ Steps:
      with HX_CLICK=1, then tools/patch_click.py: the Metronome block; with HX_HOLD_SUSTAIN=1, tools/patch_hold_sustain.py: the Hold
      Sustain block; with HX_MIDI_BLOCK=1, tools/patch_midi.py: the MIDI block;
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
+     with HX_HUM_FILTER=1, tools/patch_hum_filter.py: the mono Hum Filter block;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mode and Mix on the mono distortions, and tools/patch_autogain.py:
@@ -159,6 +160,9 @@ def main():
     if os.environ.get("HX_PHONES_BLOCK"):
         # as the MIDI block's; before patch_usbmon.py, which leaves the phones' writer and the Level gain's control to its wrappers
         run(py, "tools/patch_phones.py", image, titled)
+        os.replace(titled, image)
+    if os.environ.get("HX_HUM_FILTER"):
+        run(py, "tools/patch_hum_filter.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_FX_GATE"):
         run(py, "tools/patch_gate.py", image, titled)
