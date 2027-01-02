@@ -6,6 +6,7 @@ import pytest
 import block3
 import entry4_blob
 import kit_patch_amp as kit
+import m4cache
 import patch_hum_filter as hum
 import visa_dis
 from firmware import reader
@@ -63,3 +64,12 @@ def test_build_registers_hum_filter(tmp_path, stock_var, slots, extra):
     graph = entry4_blob.parse_composite(entry4_blob.blob(words, 0), entry4_blob.top_type(blob))
     assert [(m['flags'], m['n_in'], m['n_out']) for m in graph['members']] == [(4, 0, 1), (0, 1, 1), (8, 1, 0)]
     assert graph['members'][1]['type_id'] == hooked[0][0]
+
+
+@pytest.mark.firmware
+def test_stomp_build_with_every_web_option(tmp_path):
+    flags = m4cache.web_flags() + m4cache.with_riders(m4cache.web_dsp()) + m4cache.web_options()
+    stdout, out = build(tmp_path, ' '.join(('HX_NAM_SLOTS=0', *flags)))
+    assert 'ALL OK' in stdout
+    models = kit.parse_entry3_full(kit.get_entry_swapped(kit.load_l6ia_from_any(str(out))[0], 3))
+    assert kit.find_model(models, hum.NAME)['displayName'] == hum.DISPLAY

@@ -47,7 +47,8 @@ def dsp_size():
 
 def add_midi(l6ia_bytes, log=print):
     pm = block3.place(FLAG)[1]
-    return fx_block.add_block(l6ia_bytes, NAME, DISPLAY, FOLDER, PRESET_ID, DSP_COST, PARAMS, asm(pm), 'midi_block.asm', pm, log)
+    return fx_block.add_block(l6ia_bytes, NAME, DISPLAY, FOLDER, PRESET_ID, DSP_COST, PARAMS, asm(pm), 'midi_block.asm', pm,
+                              log, home=not os.environ.get('HX_HUM_FILTER'))
 
 
 def main():

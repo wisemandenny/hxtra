@@ -1,4 +1,4 @@
-"""fx_block.py - a new mono effect block whose kernel is our own, for tools/patch_midi.py and tools/patch_phones.py: a copy of a
+"""fx_block.py - a mono effect block with a custom kernel: a copy of a
 stock mono modulation's Entry 0 and 3 records on the mono effect host (Entry 4), with a primitive of kit_patch_amp's
 UNUSED_SHARC_PRIMS that no other step took, and its kernel in Block 3 where tools/block3.py places it."""
 import struct
@@ -43,9 +43,10 @@ def free_prim(l6ia_bytes):
     raise SystemExit('no free SHARC primitive is left for the block')
 
 
-def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, asm, asm_name, pm_base, log=print):
+def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, asm, asm_name, pm_base, log=print, *, home=True):
     """The model (Entries 0, 3, 4) and its kernel asm (its PM at pm_base). folder: (browser category, folder name), a folder of its
-    own. Returns (new l6ia bytes, info)."""
+    own. Leave Entry 3's active tables at the tail with home=False when another add-model follows.
+    Returns (new l6ia bytes, info)."""
     e0 = kit.get_entry_swapped(l6ia_bytes, 0)
     e3 = kit.get_entry_swapped(l6ia_bytes, 3)
     e4 = kit.get_entry_swapped(l6ia_bytes, 4)
@@ -58,12 +59,12 @@ def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, asm, a
     new_e4, blob, comp = kit.add_model_entry4(e4, hm['blob_index'], params, prim[0], INSTANCE, fx=True)
     log(f"[+] Entry 4: {display} blob {blob} on composite {comp:#x} (primitive {prim[0]:#06x})")
     new_e3, model_id, _ = kit.add_model_entry3(e3, src, name, display, blob, params, drop_meta=kit.FX_MODEL_META_DROP)
-    # add-model copied the string section and the model table to the tail: back home, as patch_gate.py and patch_comp.py do, so a
-    # later add-model or knob step doesn't copy them again
-    tail_size, tail_view = len(new_e3), pc.models_view(kit.parse_entry3_full(new_e3))
-    new_e3 = pc.e3_add_strings(new_e3, (), home=True)[0]
-    assert pc.models_view(kit.parse_entry3_full(new_e3)) == tail_view, 'the move home changed a model'
-    log(f"[+] Entry 3: {tail_size:#x} -> {len(new_e3):#x} bytes, the strings and model table back home")
+    # The last add-model moves the tables home before the knob patches use them.
+    if home:
+        tail_size, tail_view = len(new_e3), pc.models_view(kit.parse_entry3_full(new_e3))
+        new_e3 = pc.e3_add_strings(new_e3, (), home=True)[0]
+        assert pc.models_view(kit.parse_entry3_full(new_e3)) == tail_view, 'the move home changed a model'
+        log(f"[+] Entry 3: {tail_size:#x} -> {len(new_e3):#x} bytes, the strings and model table back home")
     m = kit.parse_entry3_full(new_e3)['models'][model_id]
     assert [(p['name'], p['slot'], p['type']) for p in m['params']] == [(p['name'], p['slot'], p['type']) for p in params]
     assert not kit.pmap_slots_without_param(new_e4, blob, m['params'])
