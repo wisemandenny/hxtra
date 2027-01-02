@@ -4,9 +4,11 @@ Hum Filter is an optional mono EQ block on HX Stomp and HX Stomp XL.
 Select **Hum Filter block** on the setup page or build with `HX_HUM_FILTER=1`.
 Find the block under **EQ › Hum Filter**.
 
+**Verified offline only.** The block has not been tested on either device. Installation, DSP timing, preset and snapshot behavior, and HX Edit compatibility still need hardware checks.
+
 **The learned profile is not saved.** It belongs to the live block instance, not to a preset or snapshot.
 Relearn after loading a preset, replacing the block, or restarting the unit.
-Changing **Mains** discards the profile.
+Changing **Mains** discards the profile and cancels a capture in progress.
 
 ## Learn the hum
 
