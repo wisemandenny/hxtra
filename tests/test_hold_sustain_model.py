@@ -86,8 +86,9 @@ def test_web_worker_runs_it_after_the_metronome_and_before_the_knob_tools():
         assert f'"{f}"' in js
 
 
-def test_off_unless_asked_for_and_last_on_the_page():
-    assert feature.FLAG not in m4cache.web_flags() + m4cache.web_options() and m4cache.web_dsp()[-1] == feature.FLAG
+def test_off_unless_asked_for_and_before_hum_filter_on_the_page():
+    assert feature.FLAG not in m4cache.web_flags() + m4cache.web_options()
+    assert m4cache.web_dsp()[-2:] == [feature.FLAG, 'HX_HUM_FILTER']
     assert not hasattr(feature, 'apply') and not hasattr(feature, 'SETTINGS')    # its M4 hooks are tools/features/blocks_off.py's
 
 
